@@ -1,6 +1,7 @@
 # TailGuard — Solana Liquidity, Sizing & CLMM Risk Ledger
 
-> Built for the **Superteam × CoinGecko Long Tail Hackathon** (*Trading & Financial Markets* track).  
+> **Live Production App:** https://tailguard-gamma.vercel.app  
+> **Track:** Superteam × CoinGecko Long Tail Hackathon (*Trading & Financial Markets*)  
 > Live market, historical candle, token metadata, tokenized equities (`xStocks`), and Solana DEX pool data powered by **CoinGecko API**.
 
 TailGuard is a Swiss-editorial quantitative risk ledger for Solana's long-tail DEX markets, answering four critical pre-trade and LP questions:
