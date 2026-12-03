@@ -1,69 +1,190 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useCallback, useEffect, useState } from 'react';
+import ClmmBacktesterTab from '@/components/ClmmBacktesterTab';
+import Footer from '@/components/Footer';
+import PositionSizerTab from '@/components/PositionSizerTab';
+import ScannerTab, { PoolFeedMode } from '@/components/ScannerTab';
+import TopBar, { TabKey } from '@/components/TopBar';
+import WalletRiskTab from '@/components/WalletRiskTab';
+import { ScoredPool } from '@/lib/coingecko';
+import { useSolanaWallet } from '@/lib/solanaWallet';
+
+export default function HomePage() {
+  const [activeTab, setActiveTab] = useState<TabKey>('scanner');
+
+  const [solPriceUsd, setSolPriceUsd] = useState(0);
+  const [solChange24hPct, setSolChange24hPct] = useState(0);
+  const [apiTier, setApiTier] = useState('PUBLIC');
+
+  const [mode, setMode] = useState<PoolFeedMode>('trending');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [pools, setPools] = useState<ScoredPool[]>([]);
+  const [poolsLoading, setPoolsLoading] = useState(true);
+  const [poolsError, setPoolsError] = useState<string | null>(null);
+  const [selectedPoolAddress, setSelectedPoolAddress] = useState('');
+
+  const [walletNotice, setWalletNotice] = useState<string | null>(null);
+  const wallet = useSolanaWallet();
+
+  useEffect(() => {
+    fetch('/api/market/overview')
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d.solPriceUsd === 'number') setSolPriceUsd(d.solPriceUsd);
+        if (typeof d.solChange24hPct === 'number') setSolChange24hPct(d.solChange24hPct);
+        if (d.tier) setApiTier(String(d.tier));
+      })
+      .catch(() => {
+        // non-fatal
+      });
+  }, []);
+
+  const loadPools = useCallback(async (nextMode: PoolFeedMode, nextQuery: string) => {
+    setPoolsLoading(true);
+    setPoolsError(null);
+    try {
+      const qs = new URLSearchParams({ mode: nextMode });
+      if (nextQuery.trim()) qs.set('q', nextQuery.trim());
+      const res = await fetch(`/api/pools?${qs.toString()}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to load pools');
+      const loaded = (json.pools || []) as ScoredPool[];
+      setPools(loaded);
+      if (loaded.length > 0) {
+        setSelectedPoolAddress((prev) =>
+          loaded.some((p) => p.address === prev) ? prev : loaded[0].address
+        );
+      }
+    } catch (err) {
+      setPoolsError(err instanceof Error ? err.message : 'Unable to fetch Solana pools');
+    } finally {
+      setPoolsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const qs = new URLSearchParams({ mode });
+    if (searchQuery.trim()) qs.set('q', searchQuery.trim());
+    fetch(`/api/pools?${qs.toString()}`)
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Failed to load pools');
+        return json;
+      })
+      .then((json) => {
+        if (cancelled) return;
+        const loaded = (json.pools || []) as ScoredPool[];
+        setPools(loaded);
+        setPoolsError(null);
+        if (loaded.length > 0) {
+          setSelectedPoolAddress((prev) =>
+            loaded.some((p) => p.address === prev) ? prev : loaded[0].address
+          );
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setPoolsError(err instanceof Error ? err.message : 'Unable to fetch Solana pools');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPoolsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, searchQuery]);
+
+  const selectedPool =
+    pools.find((p) => p.address === selectedPoolAddress) || pools[0] || null;
+
+  async function handleConnectWallet() {
+    const res = await wallet.connect();
+    if (!res.ok) {
+      setWalletNotice(
+        `${res.reason} — you can still inspect any mainnet wallet or attest on Devnet with the built-in signer.`
+      );
+      setTimeout(() => setWalletNotice(null), 5000);
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="flex min-h-screen flex-col bg-[#090B0E] text-[#E6EDF3]">
+      <TopBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        solPriceUsd={solPriceUsd}
+        solChange24hPct={solChange24hPct}
+        apiTier={apiTier}
+        walletAddress={wallet.address}
+        hasWalletProvider={wallet.hasProvider}
+        connecting={wallet.connecting}
+        onConnectWallet={handleConnectWallet}
+        onDisconnectWallet={wallet.disconnect}
+      />
+
+      {walletNotice && (
+        <div className="mx-auto mt-3 w-full max-w-[1440px] px-4 sm:px-6">
+          <div className="rounded-md border border-[#F5A623]/40 bg-[#F5A623]/10 px-3 py-2 text-xs text-[#F5A623]">
+            {walletNotice}
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+      )}
+
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6">
+        {activeTab === 'scanner' && (
+          <ScannerTab
+            pools={pools}
+            loading={poolsLoading}
+            error={poolsError}
+            mode={mode}
+            searchQuery={searchQuery}
+            selectedPoolAddress={selectedPoolAddress}
+            onChangeMode={(m) => {
+              setSearchQuery('');
+              setMode(m);
+            }}
+            onSearchSubmit={(q) => setSearchQuery(q)}
+            onRefresh={() => loadPools(mode, searchQuery)}
+            onSelectPool={(p) => setSelectedPoolAddress(p.address)}
+            onGoToSizer={(p) => {
+              setSelectedPoolAddress(p.address);
+              setActiveTab('sizer');
+            }}
+            onGoToClmm={(p) => {
+              setSelectedPoolAddress(p.address);
+              setActiveTab('clmm');
+            }}
+          />
+        )}
+
+        {activeTab === 'sizer' && (
+          <PositionSizerTab
+            pools={pools}
+            selectedPool={selectedPool}
+            solPriceUsd={solPriceUsd}
+            walletAddress={wallet.address}
+            onSelectPool={(p) => setSelectedPoolAddress(p.address)}
+            onSignDevnetMemo={wallet.signDevnetMemo}
+          />
+        )}
+
+        {activeTab === 'clmm' && (
+          <ClmmBacktesterTab
+            pools={pools}
+            selectedPool={selectedPool}
+            onSelectPool={(p) => setSelectedPoolAddress(p.address)}
+          />
+        )}
+
+        {activeTab === 'wallet' && (
+          <WalletRiskTab connectedWallet={wallet.address} />
+        )}
       </main>
+
+      <Footer />
     </div>
   );
 }

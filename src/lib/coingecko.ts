@@ -1,0 +1,349 @@
+import { getCachedOrFetch } from './cache';
+import { computeTailRiskScore } from './quant/risk';
+import { OhlcvCandle, PoolMetrics, TailRiskBreakdown } from './quant/types';
+
+export type CoinGeckoTier = 'PRO' | 'DEMO' | 'PUBLIC';
+
+export interface ScoredPool extends PoolMetrics {
+  risk: TailRiskBreakdown;
+}
+
+export interface TokenMultiInfo {
+  mint: string;
+  symbol: string;
+  name: string;
+  priceUsd: number;
+  volume24hUsd: number;
+  topPoolAddress: string | null;
+}
+
+interface RawIncludedItem {
+  id: string;
+  type: string;
+  attributes?: Record<string, unknown>;
+}
+
+interface RawPoolItem {
+  id: string;
+  type: string;
+  attributes: Record<string, unknown>;
+  relationships?: {
+    base_token?: { data?: { id?: string } };
+    quote_token?: { data?: { id?: string } };
+    dex?: { data?: { id?: string } };
+  };
+}
+
+export function getActiveCoinGeckoTier(): CoinGeckoTier {
+  if (process.env.COINGECKO_API_KEY?.trim()) return 'PRO';
+  if (process.env.COINGECKO_DEMO_API_KEY?.trim()) return 'DEMO';
+  return 'PUBLIC';
+}
+
+function getCoreBaseAndHeaders(): { baseUrl: string; headers: Record<string, string> } {
+  const proKey = process.env.COINGECKO_API_KEY?.trim();
+  const demoKey = process.env.COINGECKO_DEMO_API_KEY?.trim();
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'User-Agent': 'TailGuard/1.0 (https://github.com/kirrumbaua/tailguard)',
+  };
+
+  if (proKey) {
+    headers['x-cg-pro-api-key'] = proKey;
+    return { baseUrl: 'https://pro-api.coingecko.com/api/v3', headers };
+  }
+  if (demoKey) {
+    headers['x-cg-demo-api-key'] = demoKey;
+    return { baseUrl: 'https://api.coingecko.com/api/v3', headers };
+  }
+  return { baseUrl: 'https://api.coingecko.com/api/v3', headers };
+}
+
+function getOnchainBaseAndHeaders(usePublicFallback = false): {
+  baseUrl: string;
+  headers: Record<string, string>;
+} {
+  const proKey = !usePublicFallback ? process.env.COINGECKO_API_KEY?.trim() : undefined;
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'User-Agent': 'TailGuard/1.0 (https://github.com/kirrumbaua/tailguard)',
+  };
+
+  if (proKey) {
+    headers['x-cg-pro-api-key'] = proKey;
+    return { baseUrl: 'https://pro-api.coingecko.com/api/v3/onchain', headers };
+  }
+  return { baseUrl: 'https://api.geckoterminal.com/api/v2', headers };
+}
+
+async function fetchJson<T>(url: string, headers: Record<string, string>): Promise<T> {
+  const res = await fetch(url, { headers, cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
+  }
+  return (await res.json()) as T;
+}
+
+async function fetchOnchainJson<T>(pathAndQuery: string): Promise<T> {
+  const primary = getOnchainBaseAndHeaders(false);
+  try {
+    return await fetchJson<T>(`${primary.baseUrl}${pathAndQuery}`, primary.headers);
+  } catch (err) {
+    if (primary.baseUrl.includes('pro-api.coingecko.com')) {
+      const fallback = getOnchainBaseAndHeaders(true);
+      return await fetchJson<T>(`${fallback.baseUrl}${pathAndQuery}`, fallback.headers);
+    }
+    throw err;
+  }
+}
+
+function toNum(v: unknown, fallback = 0): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function stripNetworkPrefix(id?: string): string {
+  if (!id) return '';
+  return id.startsWith('solana_') ? id.slice('solana_'.length) : id;
+}
+
+function parseIncludedMap(included: RawIncludedItem[] = []) {
+  const tokens = new Map<string, { symbol: string; name: string; address: string }>();
+  const dexes = new Map<string, string>();
+  for (const item of included) {
+    if (item.type === 'token') {
+      const a = item.attributes || {};
+      tokens.set(item.id, {
+        symbol: String(a.symbol || '').trim() || stripNetworkPrefix(item.id).slice(0, 6),
+        name: String(a.name || '').trim(),
+        address: String(a.address || stripNetworkPrefix(item.id)),
+      });
+    } else if (item.type === 'dex') {
+      const a = item.attributes || {};
+      dexes.set(item.id, String(a.name || item.id));
+    }
+  }
+  return { tokens, dexes };
+}
+
+function normalizePool(
+  raw: RawPoolItem,
+  tokens: Map<string, { symbol: string; name: string; address: string }>,
+  dexes: Map<string, string>
+): ScoredPool {
+  const a = raw.attributes || {};
+  const baseId = raw.relationships?.base_token?.data?.id || '';
+  const quoteId = raw.relationships?.quote_token?.data?.id || '';
+  const dexId = raw.relationships?.dex?.data?.id || '';
+
+  const baseInfo = tokens.get(baseId);
+  const quoteInfo = tokens.get(quoteId);
+  const name = String(a.name || 'UNKNOWN / SOL');
+  const [nameBase, nameQuote] = name.split('/').map((s) => s.trim());
+
+  const pct = (a.price_change_percentage as Record<string, unknown>) || {};
+  const vol = (a.volume_usd as Record<string, unknown>) || {};
+  const tx = (a.transactions as Record<string, Record<string, unknown>>) || {};
+  const tx24 = tx.h24 || {};
+
+  const metrics: PoolMetrics = {
+    address: String(a.address || stripNetworkPrefix(raw.id)),
+    name,
+    dex: dexes.get(dexId) || dexId || 'Solana DEX',
+    baseSymbol: baseInfo?.symbol || nameBase || 'TOKEN',
+    quoteSymbol: quoteInfo?.symbol || nameQuote || 'SOL',
+    baseMint: baseInfo?.address || stripNetworkPrefix(baseId),
+    quoteMint: quoteInfo?.address || stripNetworkPrefix(quoteId),
+    priceUsd: toNum(a.base_token_price_usd),
+    priceChangeH1Pct: toNum(pct.h1),
+    priceChangeH6Pct: toNum(pct.h6),
+    priceChangeH24Pct: toNum(pct.h24),
+    reserveUsd: toNum(a.reserve_in_usd),
+    fdvUsd: toNum(a.fdv_usd || a.market_cap_usd),
+    volumeH1Usd: toNum(vol.h1),
+    volumeH24Usd: toNum(vol.h24),
+    buysH24: toNum(tx24.buys),
+    sellsH24: toNum(tx24.sells),
+    uniqueTradersH24: toNum(tx24.unique_traders),
+    poolCreatedAt: String(a.pool_created_at || ''),
+  };
+
+  return {
+    ...metrics,
+    risk: computeTailRiskScore(metrics),
+  };
+}
+
+export async function getSolanaPools(
+  mode: 'trending' | 'top' | 'new' = 'trending',
+  query?: string
+): Promise<{ pools: ScoredPool[]; cached: boolean; stale: boolean }> {
+  const cleanQ = (query || '').trim();
+  const key = `pools:${mode}:${cleanQ.toLowerCase()}`;
+
+  const { data, cached, stale } = await getCachedOrFetch(key, 60_000, async () => {
+    const path = cleanQ
+      ? `/search/pools?query=${encodeURIComponent(cleanQ)}&network=solana&include=base_token,quote_token,dex&page=1`
+      : mode === 'top'
+      ? `/networks/solana/pools?include=base_token,quote_token,dex&sort=h24_volume_usd_desc&page=1`
+      : mode === 'new'
+      ? `/networks/solana/new_pools?include=base_token,quote_token,dex&page=1`
+      : `/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1`;
+
+    const payload = await fetchOnchainJson<{
+      data?: RawPoolItem[];
+      included?: RawIncludedItem[];
+    }>(path);
+
+    const { tokens, dexes } = parseIncludedMap(payload.included || []);
+    return (payload.data || []).map((item) => normalizePool(item, tokens, dexes));
+  });
+
+  return { pools: data, cached, stale };
+}
+
+export async function getPoolOhlcv(
+  poolAddress: string,
+  timeframe: 'hour' | 'day' = 'hour',
+  limit = 168
+): Promise<{ candles: OhlcvCandle[]; cached: boolean }> {
+  const safeLimit = Math.min(360, Math.max(24, limit));
+  const key = `ohlcv:${poolAddress}:${timeframe}:${safeLimit}`;
+
+  const { data, cached } = await getCachedOrFetch(key, 120_000, async () => {
+    const payload = await fetchOnchainJson<{
+      data?: { attributes?: { ohlcv_list?: number[][] } };
+    }>(
+      `/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${timeframe}?aggregate=1&limit=${safeLimit}`
+    );
+
+    const rows = payload.data?.attributes?.ohlcv_list || [];
+    const mapped: OhlcvCandle[] = rows
+      .filter((r) => Array.isArray(r) && r.length >= 6)
+      .map((r) => ({
+        timestamp: Number(r[0]),
+        open: Number(r[1]),
+        high: Number(r[2]),
+        low: Number(r[3]),
+        close: Number(r[4]),
+        volumeUsd: Number(r[5]),
+      }))
+      .filter((c) => Number.isFinite(c.timestamp) && Number.isFinite(c.close) && c.close > 0)
+      .sort((a, b) => a.timestamp - b.timestamp);
+
+    return mapped;
+  });
+
+  return { candles: data, cached };
+}
+
+export async function getSolanaTokensMulti(
+  mints: string[]
+): Promise<Map<string, TokenMultiInfo>> {
+  const unique = Array.from(new Set(mints.map((m) => m.trim()).filter(Boolean)));
+  const result = new Map<string, TokenMultiInfo>();
+  if (unique.length === 0) return result;
+
+  for (let i = 0; i < unique.length; i += 30) {
+    const chunk = unique.slice(i, i + 30);
+    const key = `tokens_multi:${chunk.join(',')}`;
+    const { data } = await getCachedOrFetch(key, 60_000, async () => {
+      const payload = await fetchOnchainJson<{
+        data?: Array<{
+          attributes?: Record<string, unknown>;
+          relationships?: { top_pools?: { data?: Array<{ id?: string }> } };
+        }>;
+      }>(`/networks/solana/tokens/multi/${chunk.join(',')}`);
+
+      const list: TokenMultiInfo[] = [];
+      for (const item of payload.data || []) {
+        const a = item.attributes || {};
+        const addr = String(a.address || '');
+        if (!addr) continue;
+        const vol = (a.volume_usd as Record<string, unknown>) || {};
+        const topPoolId = item.relationships?.top_pools?.data?.[0]?.id;
+        list.push({
+          mint: addr,
+          symbol: String(a.symbol || addr.slice(0, 6)),
+          name: String(a.name || a.symbol || addr.slice(0, 6)),
+          priceUsd: toNum(a.price_usd),
+          volume24hUsd: toNum(vol.h24),
+          topPoolAddress: topPoolId ? stripNetworkPrefix(topPoolId) : null,
+        });
+      }
+      return list;
+    });
+
+    for (const info of data) {
+      result.set(info.mint, info);
+    }
+  }
+
+  return result;
+}
+
+export async function getPoolsMultiReserves(
+  poolAddresses: string[]
+): Promise<Map<string, number>> {
+  const unique = Array.from(new Set(poolAddresses.filter(Boolean)));
+  const map = new Map<string, number>();
+  if (unique.length === 0) return map;
+
+  for (let i = 0; i < unique.length; i += 30) {
+    const chunk = unique.slice(i, i + 30);
+    const key = `pools_multi:${chunk.join(',')}`;
+    const { data } = await getCachedOrFetch(key, 60_000, async () => {
+      const payload = await fetchOnchainJson<{
+        data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number } }>;
+      }>(`/networks/solana/pools/multi/${chunk.join(',')}`);
+      return (payload.data || []).map((p) => ({
+        address: String(p.attributes?.address || ''),
+        reserveUsd: toNum(p.attributes?.reserve_in_usd),
+      }));
+    });
+
+    for (const row of data) {
+      if (row.address) map.set(row.address, row.reserveUsd);
+    }
+  }
+
+  return map;
+}
+
+export async function getSolMarketSummary(): Promise<{
+  tier: CoinGeckoTier;
+  solPriceUsd: number;
+  solChange24hPct: number;
+  solHistory30d: number[];
+}> {
+  const tier = getActiveCoinGeckoTier();
+  const { baseUrl, headers } = getCoreBaseAndHeaders();
+
+  const [simpleRes, chartRes] = await Promise.all([
+    getCachedOrFetch('cg:sol_simple', 45_000, async () => {
+      return fetchJson<{ solana?: { usd?: number; usd_24h_change?: number } }>(
+        `${baseUrl}/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true`,
+        headers
+      );
+    }),
+    getCachedOrFetch('cg:sol_chart_30d', 300_000, async () => {
+      return fetchJson<{ prices?: Array<[number, number]> }>(
+        `${baseUrl}/coins/solana/market_chart?vs_currency=usd&days=30`,
+        headers
+      );
+    }),
+  ]);
+
+  const solPriceUsd = toNum(simpleRes.data.solana?.usd, 0);
+  const solChange24hPct = toNum(simpleRes.data.solana?.usd_24h_change, 0);
+  const solHistory30d = (chartRes.data.prices || [])
+    .map((pair) => Number(pair[1]))
+    .filter((p) => Number.isFinite(p) && p > 0);
+
+  return {
+    tier,
+    solPriceUsd,
+    solChange24hPct,
+    solHistory30d,
+  };
+}
