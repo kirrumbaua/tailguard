@@ -1,21 +1,29 @@
-import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { IBM_Plex_Mono, Inter } from 'next/font/google';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const inter = Inter({
+  variable: '--font-inter',
   subsets: ['latin'],
+  display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const ibmPlexMono = IBM_Plex_Mono({
+  variable: '--font-ibm-plex-mono',
   subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'TailGuard | Solana Long-Tail Liquidity, Sizing & CLMM Risk Terminal',
+  title: 'TailGuard — Solana Liquidity, Sizing & CLMM Risk Terminal',
   description:
-    'Institutional risk sizing, slippage-cap enforcement, CLMM impermanent loss backtesting, and Solana wallet stress testing powered by CoinGecko API.',
+    'Quantitative liquidity risk scanner, slippage-capped position sizer, CLMM impermanent loss backtester, and Solana wallet stress engine powered by CoinGecko API.',
+};
+
+export const viewport: Viewport = {
+  themeColor: '#09090b',
 };
 
 export default function RootLayout({
@@ -26,10 +34,10 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${inter.variable} ${ibmPlexMono.variable} dark h-full`}
     >
-      <body className="min-h-full flex flex-col bg-[#090B0E] text-[#E6EDF3]">
-        {children}
+      <body className="flex min-h-full flex-col bg-background text-foreground">
+        <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
       </body>
     </html>
   );

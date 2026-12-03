@@ -1,47 +1,111 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #090B0E;
-  --foreground: #E6EDF3;
-  --panel: #11151C;
-  --panel-alt: #161B24;
-  --border: #1E2530;
-  --safe: #00E5A0;
-  --caution: #F5A623;
-  --danger: #FF4D6D;
-  --muted: #8B949E;
+@custom-variant dark (&:is(.dark *));
+
+:root,
+.dark {
+  color-scheme: dark;
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --card: #101012;
+  --card-foreground: #f4f4f5;
+  --popover: #141417;
+  --popover-foreground: #f4f4f5;
+  --primary: #fafafa;
+  --primary-foreground: #09090b;
+  --secondary: #18181b;
+  --secondary-foreground: #e4e4e7;
+  --muted: #18181b;
+  --muted-foreground: #8c8c96;
+  --accent: #1d1d22;
+  --accent-foreground: #f4f4f5;
+  --destructive: #ef4444;
+  --border: #232329;
+  --input: #27272e;
+  --ring: #a1a1aa;
+  --radius: 0.375rem;
+  --positive: #22c55e;
+  --negative: #ef4444;
+  --caution: #eab308;
+  --chart-1: #22c55e;
+  --chart-2: #a1a1aa;
+  --chart-3: #eab308;
+  --chart-4: #ef4444;
+  --chart-5: #71717a;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-heading: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-caution: var(--caution);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
-html,
-body {
-  background-color: #090B0E;
-  color: #E6EDF3;
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: dark;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    touch-action: manipulation;
+  }
+  ::selection {
+    background-color: #27272e;
+    color: #fafafa;
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom slim scrollbar for dense terminal tables */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #090B0E;
+  background: #09090b;
 }
 ::-webkit-scrollbar-thumb {
-  background: #232B38;
-  border-radius: 3px;
+  background: #27272e;
+  border-radius: 2px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334054;
+  background: #3f3f46;
 }

@@ -12,10 +12,20 @@ export interface TokenMultiInfo {
   mint: string;
   symbol: string;
   name: string;
+  imageUrl?: string;
   priceUsd: number;
   volume24hUsd: number;
   topPoolAddress: string | null;
 }
+
+export const MAJOR_SOLANA_COINGECKO_IDS: Record<string, string> = {
+  So11111111111111111111111111111111111111112: 'solana',
+  JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN: 'jupiter-exchange-solana',
+  '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R': 'raydium',
+  EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm: 'dogwifcoin',
+  DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263: 'bonk',
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'usd-coin',
+};
 
 interface RawIncludedItem {
   id: string;
@@ -107,8 +117,20 @@ function stripNetworkPrefix(id?: string): string {
   return id.startsWith('solana_') ? id.slice('solana_'.length) : id;
 }
 
+function cleanImageUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === 'missing.png' || !trimmed.startsWith('http')) {
+    return undefined;
+  }
+  return trimmed;
+}
+
 function parseIncludedMap(included: RawIncludedItem[] = []) {
-  const tokens = new Map<string, { symbol: string; name: string; address: string }>();
+  const tokens = new Map<
+    string,
+    { symbol: string; name: string; address: string; imageUrl?: string }
+  >();
   const dexes = new Map<string, string>();
   for (const item of included) {
     if (item.type === 'token') {
@@ -117,6 +139,7 @@ function parseIncludedMap(included: RawIncludedItem[] = []) {
         symbol: String(a.symbol || '').trim() || stripNetworkPrefix(item.id).slice(0, 6),
         name: String(a.name || '').trim(),
         address: String(a.address || stripNetworkPrefix(item.id)),
+        imageUrl: cleanImageUrl(a.image_url),
       });
     } else if (item.type === 'dex') {
       const a = item.attributes || {};
@@ -128,7 +151,10 @@ function parseIncludedMap(included: RawIncludedItem[] = []) {
 
 function normalizePool(
   raw: RawPoolItem,
-  tokens: Map<string, { symbol: string; name: string; address: string }>,
+  tokens: Map<
+    string,
+    { symbol: string; name: string; address: string; imageUrl?: string }
+  >,
   dexes: Map<string, string>
 ): ScoredPool {
   const a = raw.attributes || {};
@@ -154,6 +180,8 @@ function normalizePool(
     quoteSymbol: quoteInfo?.symbol || nameQuote || 'SOL',
     baseMint: baseInfo?.address || stripNetworkPrefix(baseId),
     quoteMint: quoteInfo?.address || stripNetworkPrefix(quoteId),
+    baseImageUrl: baseInfo?.imageUrl,
+    quoteImageUrl: quoteInfo?.imageUrl,
     priceUsd: toNum(a.base_token_price_usd),
     priceChangeH1Pct: toNum(pct.h1),
     priceChangeH6Pct: toNum(pct.h6),
@@ -266,6 +294,7 @@ export async function getSolanaTokensMulti(
           mint: addr,
           symbol: String(a.symbol || addr.slice(0, 6)),
           name: String(a.name || a.symbol || addr.slice(0, 6)),
+          imageUrl: cleanImageUrl(a.image_url),
           priceUsd: toNum(a.price_usd),
           volume24hUsd: toNum(vol.h24),
           topPoolAddress: topPoolId ? stripNetworkPrefix(topPoolId) : null,
@@ -308,6 +337,29 @@ export async function getPoolsMultiReserves(
   }
 
   return map;
+}
+
+export async function getCoinMarketChart30d(coinId: string): Promise<number[]> {
+  const { baseUrl, headers } = getCoreBaseAndHeaders();
+  const { data } = await getCachedOrFetch(`cg:chart30d:${coinId}`, 600_000, async () => {
+    return fetchJson<{ prices?: Array<[number, number]> }>(
+      `${baseUrl}/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=30`,
+      headers
+    );
+  });
+
+  const raw = (data.prices || [])
+    .map((pair) => Number(pair[1]))
+    .filter((p) => Number.isFinite(p) && p > 0);
+  if (raw.length <= 35) return raw;
+  const step = Math.max(1, Math.floor(raw.length / 30));
+  const daily: number[] = [];
+  for (let i = 0; i < raw.length; i += step) {
+    daily.push(raw[i]);
+  }
+  const last = raw[raw.length - 1];
+  if (daily[daily.length - 1] !== last) daily.push(last);
+  return daily.slice(-31);
 }
 
 export async function getSolMarketSummary(): Promise<{

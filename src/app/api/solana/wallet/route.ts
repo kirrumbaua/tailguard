@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Connection, LAMPORTS_PER_SOL, PublicKey } from '@solana/web3.js';
 import {
+  getCoinMarketChart30d,
   getPoolOhlcv,
   getPoolsMultiReserves,
   getSolanaTokensMulti,
   getSolMarketSummary,
+  MAJOR_SOLANA_COINGECKO_IDS,
 } from '@/lib/coingecko';
 import { computePortfolioRisk } from '@/lib/quant/portfolio';
 import { HoldingInput } from '@/lib/quant/types';
@@ -134,6 +136,7 @@ export async function POST(req: NextRequest) {
         return {
           mint: h.mint,
           symbol: info?.symbol || (isSol ? 'SOL' : h.mint.slice(0, 6)),
+          imageUrl: info?.imageUrl,
           balance: h.balance,
           priceUsd,
           valueUsd,
@@ -151,7 +154,8 @@ export async function POST(req: NextRequest) {
 
     const reserveMap = await getPoolsMultiReserves(poolAddresses);
 
-    // Fetch 30d daily OHLCV for top 6 priced holdings sequentially/staggered to avoid public rate bursts
+    // Fetch 30d daily history: prefer reliable CoinGecko /coins/{id}/market_chart for major Solana tokens,
+    // falling back to GeckoTerminal pool OHLCV with clean retry spacing so correlations never fabricate 0.00.
     const priceSeriesMap = new Map<string, number[]>();
     for (const item of enriched.slice(0, 6)) {
       if (item.mint === SOL_MINT && solDailyPrices.length >= 10) {
@@ -165,36 +169,48 @@ export async function POST(req: NextRequest) {
         );
         continue;
       }
-      if (!item.topPoolAddress) continue;
-      try {
-        const { candles } = await getPoolOhlcv(item.topPoolAddress, 'day', 30);
-        if (candles.length >= 5) {
-          priceSeriesMap.set(
-            item.mint,
-            candles.map((c) => c.close)
-          );
-        } else {
-          const hourly = await getPoolOhlcv(item.topPoolAddress, 'hour', 168);
-          priceSeriesMap.set(
-            item.mint,
-            sampleDailyFromHourly(hourly.candles.map((c) => c.close))
-          );
+
+      const cgId = MAJOR_SOLANA_COINGECKO_IDS[item.mint];
+      let series: number[] = [];
+
+      if (cgId) {
+        try {
+          series = await getCoinMarketChart30d(cgId);
+        } catch {
+          series = [];
         }
-      } catch {
-        // Leave empty if OHLCV temporarily unavailable
+      }
+
+      if (series.length < 5 && item.topPoolAddress) {
+        try {
+          const { candles } = await getPoolOhlcv(item.topPoolAddress, 'day', 30);
+          if (candles.length >= 5) {
+            series = candles.map((c) => c.close);
+          } else {
+            const hourly = await getPoolOhlcv(item.topPoolAddress, 'hour', 168);
+            series = sampleDailyFromHourly(hourly.candles.map((c) => c.close));
+          }
+        } catch {
+          series = [];
+        }
+      }
+
+      if (series.length >= 5) {
+        priceSeriesMap.set(item.mint, series);
       }
     }
 
     const holdingInputs: HoldingInput[] = enriched.map((e) => ({
       symbol: e.symbol,
       mint: e.mint,
+      imageUrl: e.imageUrl,
       balance: e.balance,
       priceUsd: e.priceUsd,
       valueUsd: e.valueUsd,
       poolTvlUsd:
         (e.topPoolAddress ? reserveMap.get(e.topPoolAddress) : undefined) || e.fallbackPoolTvl,
       poolAddress: e.topPoolAddress || undefined,
-      prices: priceSeriesMap.get(e.mint) || [e.priceUsd, e.priceUsd],
+      prices: priceSeriesMap.get(e.mint) || [],
     }));
 
     const metrics = computePortfolioRisk(holdingInputs, solDailyPrices, 365);

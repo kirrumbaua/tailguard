@@ -5,18 +5,31 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  ReferenceArea,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { Layers, Sparkles } from 'lucide-react';
+import CandlestickChart, { ChartPriceLine } from '@/components/CandlestickChart';
+import { MetricTooltip } from '@/components/MetricTooltip';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ScoredPool } from '@/lib/coingecko';
 import { fmtPrice, fmtUsd } from '@/lib/format';
 import { simulateClmmPosition } from '@/lib/quant/clmm';
 import { OhlcvCandle } from '@/lib/quant/types';
+import { cn } from '@/lib/utils';
 
 type RangePreset = '10' | '25' | '50' | 'full';
 type LookbackMode = '7d_hour' | '30d_day';
@@ -36,7 +49,7 @@ export default function ClmmBacktesterTab({
 
   const [depositUsd, setDepositUsd] = useState(5_000);
   const [rangePreset, setRangePreset] = useState<RangePreset>('25');
-  const [feeRatePct, setFeeRatePct] = useState(0.25);
+  const [feeRatePct, setFeeRatePct] = useState('0.25');
   const [lookback, setLookback] = useState<LookbackMode>('7d_hour');
 
   const [candles, setCandles] = useState<OhlcvCandle[]>([]);
@@ -53,7 +66,9 @@ export default function ClmmBacktesterTab({
     const limit = lookback === '30d_day' ? 30 : 168;
     const targetKey = `${pool.address}:${lookback}`;
 
-    fetch(`/api/pools/${encodeURIComponent(pool.address)}/ohlcv?timeframe=${tf}&limit=${limit}`)
+    fetch(
+      `/api/pools/${encodeURIComponent(pool.address)}/ohlcv?timeframe=${tf}&limit=${limit}`
+    )
       .then(async (r) => {
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || 'Failed to fetch pool OHLCV');
@@ -104,13 +119,31 @@ export default function ClmmBacktesterTab({
       depositUsd,
       lowerPrice: lower,
       upperPrice: upper,
-      feeRate: feeRatePct / 100,
+      feeRate: Number(feeRatePct) / 100,
       poolTvlUsd: Math.max(depositUsd, pool.reserveUsd),
       isFullRange: isFull,
     });
   }, [pool, candles, depositUsd, rangePreset, feeRatePct]);
 
-  const chartData = useMemo(() => {
+  const rangeLines = useMemo<ChartPriceLine[]>(() => {
+    if (!backtest || rangePreset === 'full') return [];
+    return [
+      {
+        price: backtest.upperPrice,
+        color: '#22c55e',
+        title: 'Upper Pb',
+        style: 'dashed',
+      },
+      {
+        price: backtest.lowerPrice,
+        color: '#22c55e',
+        title: 'Lower Pa',
+        style: 'dashed',
+      },
+    ];
+  }, [backtest, rangePreset]);
+
+  const equityData = useMemo(() => {
     if (!backtest) return [];
     return backtest.series.map((pt) => {
       const d = new Date(pt.timestamp * 1000);
@@ -127,355 +160,312 @@ export default function ClmmBacktesterTab({
 
   if (!pool) {
     return (
-      <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-8 text-center text-xs text-[#8B949E]">
-        Select a pool in the Scanner to simulate CLMM LP performance.
+      <div className="border border-border bg-card p-8 text-center text-xs text-muted-foreground">
+        Select a Solana pool in Market Risk to simulate concentrated LP performance.
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {/* Controls Bar */}
-      <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-[#1E2530] bg-[#11151C] p-4">
-        <div className="flex flex-wrap items-end gap-3 text-xs">
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#8B949E]">
+    <div className="flex flex-col border border-border bg-card">
+      {/* Control Toolbar */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border bg-background/40 px-4 py-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="clmm-pool-select" className="text-[11px] text-muted-foreground">
               Solana Pool
-            </label>
-            <select
+            </Label>
+            <Select
               value={pool.address}
-              onChange={(e) => {
-                const next = pools.find((p) => p.address === e.target.value);
+              onValueChange={(addr) => {
+                const next = pools.find((p) => p.address === addr);
                 if (next) onSelectPool(next);
               }}
-              className="rounded-md border border-[#1E2530] bg-[#090B0E] px-2.5 py-1.5 text-[#E6EDF3]"
             >
-              {pools.map((p) => (
-                <option key={p.address} value={p.address}>
-                  {p.name} ({p.dex} · TVL {fmtUsd(p.reserveUsd, true)})
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="clmm-pool-select" className="h-8 min-w-[230px] text-xs">
+                <SelectValue placeholder="Choose pool" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {pools.map((p) => (
+                    <SelectItem key={p.address} value={p.address} className="text-xs">
+                      {p.name} ({p.dex} · {fmtUsd(p.reserveUsd, true)})
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#8B949E]">
-              LP Deposit ($)
-            </label>
-            <input
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="clmm-deposit" className="text-[11px] text-muted-foreground">
+              Deposit (USD)
+            </Label>
+            <Input
+              id="clmm-deposit"
+              name="depositUsd"
               type="number"
+              inputMode="decimal"
               min={100}
               step={500}
               value={depositUsd}
               onChange={(e) => setDepositUsd(Math.max(100, Number(e.target.value) || 0))}
-              className="w-28 rounded-md border border-[#1E2530] bg-[#090B0E] px-2.5 py-1.5 font-mono text-[#E6EDF3]"
+              className="h-8 w-28 font-mono text-xs tabular-nums"
             />
           </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#8B949E]">
-              Price Range Preset
-            </label>
-            <div className="flex gap-1">
-              {(
-                [
-                  { id: '10', label: '±10%' },
-                  { id: '25', label: '±25%' },
-                  { id: '50', label: '±50%' },
-                  { id: 'full', label: 'Full' },
-                ] as const
-              ).map((rp) => (
-                <button
-                  key={rp.id}
-                  onClick={() => setRangePreset(rp.id)}
-                  className={`rounded px-2.5 py-1.5 font-mono text-xs transition ${
-                    rangePreset === rp.id
-                      ? 'bg-[#00E5A0] font-semibold text-[#090B0E]'
-                      : 'border border-[#1E2530] bg-[#090B0E] text-[#8B949E] hover:text-[#E6EDF3]'
-                  }`}
-                >
-                  {rp.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#8B949E]">
-              Fee Tier
-            </label>
-            <select
-              value={feeRatePct}
-              onChange={(e) => setFeeRatePct(Number(e.target.value))}
-              className="rounded-md border border-[#1E2530] bg-[#090B0E] px-2.5 py-1.5 font-mono text-[#E6EDF3]"
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] text-muted-foreground">Price Band</span>
+            <ToggleGroup
+              type="single"
+              value={rangePreset}
+              onValueChange={(v) => {
+                if (v === '10' || v === '25' || v === '50' || v === 'full') {
+                  setRangePreset(v);
+                }
+              }}
+              size="sm"
+              variant="outline"
             >
-              <option value={0.05}>0.05%</option>
-              <option value={0.25}>0.25%</option>
-              <option value={0.3}>0.30%</option>
-              <option value={1.0}>1.00%</option>
-            </select>
+              <ToggleGroupItem value="10" className="h-8 px-2.5 font-mono text-xs">
+                ±10%
+              </ToggleGroupItem>
+              <ToggleGroupItem value="25" className="h-8 px-2.5 font-mono text-xs">
+                ±25%
+              </ToggleGroupItem>
+              <ToggleGroupItem value="50" className="h-8 px-2.5 font-mono text-xs">
+                ±50%
+              </ToggleGroupItem>
+              <ToggleGroupItem value="full" className="h-8 px-2.5 font-mono text-xs">
+                Full
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#8B949E]">
-              Window
-            </label>
-            <div className="flex gap-1">
-              {(
-                [
-                  { id: '7d_hour', label: '7D Hourly' },
-                  { id: '30d_day', label: '30D Daily' },
-                ] as const
-              ).map((lb) => (
-                <button
-                  key={lb.id}
-                  onClick={() => setLookback(lb.id)}
-                  className={`rounded px-2.5 py-1.5 text-xs transition ${
-                    lookback === lb.id
-                      ? 'border border-[#00E5A0]/50 bg-[#00E5A0]/10 text-[#00E5A0]'
-                      : 'border border-[#1E2530] bg-[#090B0E] text-[#8B949E] hover:text-[#E6EDF3]'
-                  }`}
-                >
-                  {lb.label}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="clmm-fee-select" className="text-[11px] text-muted-foreground">
+              Fee Tier
+            </Label>
+            <Select value={feeRatePct} onValueChange={setFeeRatePct}>
+              <SelectTrigger id="clmm-fee-select" className="h-8 w-24 font-mono text-xs">
+                <SelectValue placeholder="Fee" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0.05">0.05%</SelectItem>
+                  <SelectItem value="0.25">0.25%</SelectItem>
+                  <SelectItem value="0.30">0.30%</SelectItem>
+                  <SelectItem value="1.00">1.00%</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] text-muted-foreground">Replay Window</span>
+            <ToggleGroup
+              type="single"
+              value={lookback}
+              onValueChange={(v) => {
+                if (v === '7d_hour' || v === '30d_day') setLookback(v);
+              }}
+              size="sm"
+              variant="outline"
+            >
+              <ToggleGroupItem value="7d_hour" className="h-8 px-2.5 text-xs">
+                7D Hourly
+              </ToggleGroupItem>
+              <ToggleGroupItem value="30d_day" className="h-8 px-2.5 text-xs">
+                30D Daily
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
         </div>
 
-        {backtest && (
-          <div className="font-mono text-xs text-[#8B949E]">
-            Concentration: <span className="text-[#E6EDF3]">{backtest.concentrationMultiplier}x</span> · Range{' '}
-            <span className="text-[#E6EDF3]">
+        {backtest ? (
+          <div className="font-mono text-xs tabular-nums text-muted-foreground">
+            Concentration{' '}
+            <span className="text-foreground">{backtest.concentrationMultiplier}×</span> ·
+            Bounds{' '}
+            <span className="text-foreground">
               [{fmtPrice(backtest.lowerPrice)} – {fmtPrice(backtest.upperPrice)}]
             </span>
           </div>
-        )}
+        ) : null}
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-[#FF4D6D]/40 bg-[#FF4D6D]/10 px-4 py-3 text-xs text-[#FF4D6D]">
-          {error}
+      {error ? (
+        <div className="border-b border-border p-3">
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         </div>
-      )}
+      ) : null}
 
       {loading && !backtest ? (
-        <div className="rounded-lg border border-[#1E2530] bg-[#11151C] py-12 text-center text-xs text-[#8B949E]">
-          Loading CoinGecko OHLCV history & simulating concentrated liquidity curve...
+        <div className="flex flex-col gap-3 p-4">
+          <Skeleton className="h-10 w-full" />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Skeleton className="h-72 w-full" />
+            <Skeleton className="h-72 w-full" />
+          </div>
         </div>
       ) : backtest ? (
         <>
-          {/* Verdict Banner */}
+          {/* Direct Quantitative Verdict Strip */}
           <div
-            className={`flex items-center gap-2.5 rounded-lg border px-4 py-3 text-xs font-medium ${
+            className={cn(
+              'border-b border-border px-4 py-2.5 text-xs font-medium',
               backtest.netVsHodlUsd >= 0
-                ? 'border-[#00E5A0]/40 bg-[#00E5A0]/10 text-[#00E5A0]'
-                : 'border-[#FF4D6D]/40 bg-[#FF4D6D]/10 text-[#FF4D6D]'
-            }`}
+                ? 'bg-emerald-500/5 text-emerald-400'
+                : 'bg-red-500/5 text-red-400'
+            )}
           >
-            <Sparkles className="h-4 w-4 shrink-0" />
-            <span>{backtest.verdict}</span>
+            {backtest.verdict}
           </div>
 
-          {/* 5 KPI Cards */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Time In Range
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#E6EDF3]">
+          {/* 5-Metric Hairline Telemetry Ribbon */}
+          <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border lg:grid-cols-5 lg:divide-y-0">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <span className="text-xs text-muted-foreground">Time In Range</span>
+              <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
                 {backtest.timeInRangePct.toFixed(1)}%
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
-                {candles.length} candles checked
-              </div>
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {candles.length} CoinGecko candles
+              </span>
             </div>
 
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Est. Gross Fees
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#00E5A0]">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <MetricTooltip
+                label="Estimated Gross Fees"
+                formula="Σ Vol_t × Fee × PoolShare × ConcMult × Overlap_t"
+                detail="Accrues strictly on candles overlapping [Pa, Pb]; concentration multiplier capped at 8×."
+              />
+              <span className="font-mono text-lg font-semibold tabular-nums text-emerald-400">
                 +{fmtUsd(backtest.totalFeesUsd)}
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
-                Pool share {(backtest.poolShareUsed * 100).toFixed(2)}%
-              </div>
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                Share {(backtest.poolShareUsed * 100).toFixed(2)}% of TVL
+              </span>
             </div>
 
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Impermanent Loss
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#FF4D6D]">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <MetricTooltip
+                label="Impermanent Loss"
+                formula="IL = V_LP_exFees(P) − (x₀·P + y₀)"
+                detail="Exact Uniswap v3 concentrated liquidity divergence against holding entry composition (always <= 0)."
+              />
+              <span className="font-mono text-lg font-semibold tabular-nums text-red-400">
                 {fmtUsd(backtest.finalIlUsd)}
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
+              </span>
+              <span className="text-[11px] text-muted-foreground">
                 {backtest.finalIlPct.toFixed(2)}% vs HODL
-              </div>
+              </span>
             </div>
 
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Net LP vs HODL
-              </div>
-              <div
-                className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                  backtest.netVsHodlUsd >= 0 ? 'text-[#00E5A0]' : 'text-[#FF4D6D]'
-                }`}
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <span className="text-xs text-muted-foreground">Net LP vs HODL</span>
+              <span
+                className={cn(
+                  'font-mono text-lg font-semibold tabular-nums',
+                  backtest.netVsHodlUsd >= 0 ? 'text-emerald-400' : 'text-red-400'
+                )}
               >
                 {backtest.netVsHodlUsd >= 0 ? '+' : ''}
                 {fmtUsd(backtest.netVsHodlUsd)}
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
-                Final {fmtUsd(backtest.finalLpTotalUsd)} vs {fmtUsd(backtest.finalHodlUsd)}
-              </div>
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                {fmtUsd(backtest.finalLpTotalUsd)} vs {fmtUsd(backtest.finalHodlUsd)}
+              </span>
             </div>
 
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Max LP Drawdown
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F5A623]">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <span className="text-xs text-muted-foreground">Max LP Drawdown</span>
+              <span className="font-mono text-lg font-semibold tabular-nums text-amber-400">
                 -{backtest.maxDrawdownPct.toFixed(2)}%
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                 Net ROI {backtest.netReturnPct.toFixed(2)}%
-              </div>
+              </span>
             </div>
           </div>
 
-          {/* Dual Charts */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#E6EDF3]">
-                  <Layers className="h-3.5 w-3.5 text-[#00E5A0]" />
-                  CLMM Net Equity vs 50/50 HODL
-                </div>
-                <div className="flex items-center gap-3 text-[11px] text-[#8B949E]">
-                  <span className="text-[#00E5A0]">— CLMM + Fees</span>
-                  <span className="text-[#7DD3FC]">— HODL</span>
-                  <span className="text-[#F5A623]">-- LP Ex-Fees</span>
+          {/* Dual Charts: TradingView Candlesticks with [Pa, Pb] Lines + Equity Curve */}
+          <div className="grid grid-cols-1 divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+            <div className="flex flex-col">
+              <div className="flex items-center justify-between border-b border-border/60 bg-background/40 px-4 py-2 text-[11px] text-muted-foreground">
+                <span>Spot OHLCV &amp; Active CLMM Bounds</span>
+                <span className="font-mono text-emerald-400">
+                  {rangePreset === 'full' ? 'Full Range [0, ∞)' : 'Dashed = Earning Band'}
+                </span>
+              </div>
+              <CandlestickChart
+                candles={candles}
+                loading={loading}
+                height={300}
+                priceLines={rangeLines}
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <div className="flex items-center justify-between border-b border-border/60 bg-background/40 px-4 py-2 text-[11px] text-muted-foreground">
+                <span>Portfolio Value: CLMM vs 50/50 HODL</span>
+                <div className="flex items-center gap-3 font-mono">
+                  <span className="text-emerald-400">— LP + Fees</span>
+                  <span className="text-zinc-300">— HODL</span>
+                  <span className="text-amber-400">-- LP Ex-Fees</span>
                 </div>
               </div>
-              <div className="h-64 w-full">
+              <div className="h-[300px] w-full p-3">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1E2530" />
+                  <LineChart data={equityData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1d1d22" />
                     <XAxis
                       dataKey="label"
-                      stroke="#8B949E"
+                      stroke="#8c8c96"
                       fontSize={10}
-                      minTickGap={24}
+                      minTickGap={28}
+                      tickLine={false}
                     />
                     <YAxis
-                      stroke="#8B949E"
+                      stroke="#8c8c96"
                       fontSize={10}
                       domain={['auto', 'auto']}
+                      tickLine={false}
                       tickFormatter={(v) => `$${Math.round(v)}`}
                     />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#090B0E',
-                        borderColor: '#1E2530',
+                        backgroundColor: '#141417',
+                        borderColor: '#232329',
                         fontSize: '12px',
+                        fontFamily: 'var(--font-ibm-plex-mono), monospace',
                       }}
                     />
                     <Line
                       type="monotone"
                       dataKey="lpTotalUsd"
-                      name="CLMM Net ($)"
-                      stroke="#00E5A0"
+                      name="CLMM + Fees ($)"
+                      stroke="#22c55e"
                       strokeWidth={2}
                       dot={false}
                     />
                     <Line
                       type="monotone"
                       dataKey="hodlUsd"
-                      name="HODL ($)"
-                      stroke="#7DD3FC"
-                      strokeWidth={1.75}
+                      name="50/50 HODL ($)"
+                      stroke="#d4d4d8"
+                      strokeWidth={1.5}
                       dot={false}
                     />
                     <Line
                       type="monotone"
                       dataKey="lpNoFeesUsd"
                       name="LP Ex-Fees ($)"
-                      stroke="#F5A623"
+                      stroke="#eab308"
                       strokeDasharray="4 4"
-                      strokeWidth={1.5}
-                      dot={false}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#E6EDF3]">
-                  Spot Price vs Active Liquidity Band
-                </div>
-                <div className="text-[11px] text-[#00E5A0]">
-                  Shaded = Earning Fees
-                </div>
-              </div>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1E2530" />
-                    <XAxis
-                      dataKey="label"
-                      stroke="#8B949E"
-                      fontSize={10}
-                      minTickGap={24}
-                    />
-                    <YAxis
-                      stroke="#8B949E"
-                      fontSize={10}
-                      domain={['auto', 'auto']}
-                      tickFormatter={(v) =>
-                        Number(v) < 0.01 ? Number(v).toFixed(5) : Number(v).toFixed(2)
-                      }
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#090B0E',
-                        borderColor: '#1E2530',
-                        fontSize: '12px',
-                      }}
-                    />
-                    {rangePreset !== 'full' && (
-                      <ReferenceArea
-                        y1={backtest.lowerPrice}
-                        y2={backtest.upperPrice}
-                        fill="#00E5A0"
-                        fillOpacity={0.09}
-                      />
-                    )}
-                    {rangePreset !== 'full' && (
-                      <ReferenceLine
-                        y={backtest.upperPrice}
-                        stroke="#00E5A0"
-                        strokeDasharray="3 3"
-                        strokeOpacity={0.6}
-                      />
-                    )}
-                    {rangePreset !== 'full' && (
-                      <ReferenceLine
-                        y={backtest.lowerPrice}
-                        stroke="#00E5A0"
-                        strokeDasharray="3 3"
-                        strokeOpacity={0.6}
-                      />
-                    )}
-                    <Line
-                      type="monotone"
-                      dataKey="price"
-                      name="Pool Price ($)"
-                      stroke="#E6EDF3"
-                      strokeWidth={2}
+                      strokeWidth={1.25}
                       dot={false}
                     />
                   </LineChart>

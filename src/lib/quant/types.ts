@@ -8,6 +8,8 @@ export interface PoolMetrics {
   quoteSymbol: string;
   baseMint: string;
   quoteMint: string;
+  baseImageUrl?: string;
+  quoteImageUrl?: string;
   priceUsd: number;
   priceChangeH1Pct: number;
   priceChangeH6Pct: number;
@@ -125,6 +127,7 @@ export interface ClmmBacktestResult {
 export interface HoldingInput {
   symbol: string;
   mint: string;
+  imageUrl?: string;
   balance: number;
   priceUsd: number;
   valueUsd: number;
@@ -136,6 +139,7 @@ export interface HoldingInput {
 export interface HoldingRiskItem {
   symbol: string;
   mint: string;
+  imageUrl?: string;
   balance: number;
   priceUsd: number;
   valueUsd: number;
@@ -162,7 +166,7 @@ export interface PortfolioRiskMetrics {
   holdings: HoldingRiskItem[];
   correlation: {
     symbols: string[];
-    matrix: number[][];
+    matrix: Array<Array<number | null>>;
   };
 }
 

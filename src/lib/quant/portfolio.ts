@@ -52,12 +52,16 @@ export function computePearsonCorrelation(xs: number[], ys: number[]): number {
 
 export function computeCorrelationMatrix(
   seriesMap: Record<string, number[]>
-): { symbols: string[]; matrix: number[][] } {
+): { symbols: string[]; matrix: Array<Array<number | null>> } {
   const symbols = Object.keys(seriesMap);
-  const matrix: number[][] = symbols.map((symA, i) =>
+  const matrix: Array<Array<number | null>> = symbols.map((symA, i) =>
     symbols.map((symB, j) => {
       if (i === j) return 1;
-      const corr = computePearsonCorrelation(seriesMap[symA], seriesMap[symB]);
+      const a = seriesMap[symA] || [];
+      const b = seriesMap[symB] || [];
+      // Never fabricate 0.00 when either asset lacks real return history
+      if (a.length < 4 || b.length < 4) return null;
+      const corr = computePearsonCorrelation(a, b);
       return Math.round(corr * 1000) / 1000;
     })
   );
@@ -151,6 +155,7 @@ export function computePortfolioRisk(
     holdingItems.push({
       symbol: h.symbol,
       mint: h.mint,
+      imageUrl: h.imageUrl,
       balance: h.balance,
       priceUsd: h.priceUsd,
       valueUsd: Math.round(h.valueUsd * 100) / 100,

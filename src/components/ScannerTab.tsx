@@ -1,23 +1,48 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  type ColumnDef,
+  type SortingState,
+  useReactTable,
+} from '@tanstack/react-table';
+import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
-  BarChart3,
-  CheckCircle2,
   ExternalLink,
   RefreshCw,
   Search,
-  SlidersHorizontal,
 } from 'lucide-react';
+import CandlestickChart from '@/components/CandlestickChart';
+import { MetricTooltip } from '@/components/MetricTooltip';
+import { PairAvatar } from '@/components/TokenAvatar';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ScoredPool } from '@/lib/coingecko';
 import { fmtPct, fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
 import { computeConstantProductImpact } from '@/lib/quant/risk';
+import { OhlcvCandle } from '@/lib/quant/types';
+import { cn } from '@/lib/utils';
 
 export type PoolFeedMode = 'trending' | 'top' | 'new';
 type RiskFilter = 'all' | 'extreme' | 'elevated' | 'healthy';
-type SortField = 'score' | 'reserveUsd' | 'volumeH24Usd' | 'impact5kPct';
 
 interface ScannerTabProps {
   pools: ScoredPool[];
@@ -50,35 +75,21 @@ export default function ScannerTab({
 }: ScannerTabProps) {
   const [draftQuery, setDraftQuery] = useState(searchQuery);
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('all');
-  const [sortField, setSortField] = useState<SortField>('volumeH24Usd');
-  const [sortAsc, setSortAsc] = useState(false);
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: 'volumeH24Usd', desc: true },
+  ]);
+
+  const [candlesByPool, setCandlesByPool] = useState<Record<string, OhlcvCandle[]>>({});
+  const [loadedCandleAddr, setLoadedCandleAddr] = useState('');
 
   const filteredPools = useMemo(() => {
-    const list = pools.filter((p) => {
+    return pools.filter((p) => {
       if (riskFilter === 'extreme') return p.risk.score < 45;
       if (riskFilter === 'elevated') return p.risk.score >= 45 && p.risk.score < 65;
       if (riskFilter === 'healthy') return p.risk.score >= 65;
       return true;
     });
-
-    list.sort((a, b) => {
-      const av =
-        sortField === 'score'
-          ? a.risk.score
-          : sortField === 'impact5kPct'
-          ? a.risk.impact5kPct
-          : a[sortField];
-      const bv =
-        sortField === 'score'
-          ? b.risk.score
-          : sortField === 'impact5kPct'
-          ? b.risk.impact5kPct
-          : b[sortField];
-      return sortAsc ? av - bv : bv - av;
-    });
-
-    return list;
-  }, [pools, riskFilter, sortField, sortAsc]);
+  }, [pools, riskFilter]);
 
   const selectedPool = useMemo(
     () =>
@@ -89,9 +100,44 @@ export default function ScannerTab({
     [pools, filteredPools, selectedPoolAddress]
   );
 
+  // Load hourly candles for the inspected pool (TradingView candlestick chart)
+  useEffect(() => {
+    if (!selectedPool) return;
+    const addr = selectedPool.address;
+    if (candlesByPool[addr]) return;
+
+    let cancelled = false;
+    fetch(`/api/pools/${encodeURIComponent(addr)}/ohlcv?timeframe=hour&limit=96`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (cancelled) return;
+        const list = (json.candles || []) as OhlcvCandle[];
+        setCandlesByPool((prev) => ({ ...prev, [addr]: list }));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCandlesByPool((prev) => ({ ...prev, [addr]: [] }));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedCandleAddr(addr);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPool, candlesByPool]);
+
+  const selectedCandles = selectedPool ? candlesByPool[selectedPool.address] || [] : [];
+  const candlesLoading = Boolean(
+    selectedPool &&
+      !candlesByPool[selectedPool.address] &&
+      loadedCandleAddr !== selectedPool.address
+  );
+
   const summary = useMemo(() => {
     if (pools.length === 0) {
-      return { avgScore: 0, shallowCount: 0, medianImpact5k: 0 };
+      return { avgScore: 0, shallowCount: 0, medianImpact5k: 0, totalVol24: 0 };
     }
     const avgScore = Math.round(
       pools.reduce((acc, p) => acc + p.risk.score, 0) / pools.length
@@ -99,108 +145,287 @@ export default function ScannerTab({
     const shallowCount = pools.filter((p) => p.reserveUsd < 50_000).length;
     const impacts = [...pools.map((p) => p.risk.impact5kPct)].sort((a, b) => a - b);
     const medianImpact5k = impacts[Math.floor(impacts.length / 2)] || 0;
-    return { avgScore, shallowCount, medianImpact5k };
+    const totalVol24 = pools.reduce((acc, p) => acc + p.volumeH24Usd, 0);
+    return { avgScore, shallowCount, medianImpact5k, totalVol24 };
   }, [pools]);
 
-  function toggleSort(field: SortField) {
-    if (sortField === field) {
-      setSortAsc((prev) => !prev);
-    } else {
-      setSortField(field);
-      setSortAsc(field === 'impact5kPct');
-    }
-  }
+  const columns = useMemo<ColumnDef<ScoredPool>[]>(
+    () => [
+      {
+        accessorKey: 'name',
+        header: 'Pool',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <div className="flex min-w-0 items-center gap-2.5">
+              <PairAvatar
+                baseSymbol={p.baseSymbol}
+                quoteSymbol={p.quoteSymbol}
+                baseImageUrl={p.baseImageUrl}
+                quoteImageUrl={p.quoteImageUrl}
+              />
+              <div className="min-w-0">
+                <div
+                  translate="no"
+                  className="truncate text-xs font-medium text-foreground"
+                >
+                  {p.name}
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="truncate">{p.dex}</span>
+                  <span aria-hidden="true">·</span>
+                  <span translate="no" className="font-mono text-[10px]">
+                    {p.address.slice(0, 4)}…{p.address.slice(-4)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'priceUsd',
+        header: 'Price / 24h',
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <div className="text-right font-mono tabular-nums">
+              <div className="text-xs text-foreground">{fmtPrice(p.priceUsd)}</div>
+              <div
+                className={cn(
+                  'text-[11px]',
+                  p.priceChangeH24Pct >= 0 ? 'text-emerald-400' : 'text-red-400'
+                )}
+              >
+                {fmtPct(p.priceChangeH24Pct, true)}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'reserveUsd',
+        header: 'Reserve TVL',
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs tabular-nums text-foreground">
+            {fmtUsd(row.original.reserveUsd, true)}
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'volumeH24Usd',
+        header: '24h Vol',
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <div className="text-right font-mono tabular-nums">
+              <div className="text-xs text-foreground">{fmtUsd(p.volumeH24Usd, true)}</div>
+              <div className="text-[11px] text-muted-foreground">
+                {p.risk.volToTvlRatio.toFixed(1)}× TVL
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        id: 'impact5kPct',
+        accessorFn: (row) => row.risk.impact5kPct,
+        header: '$5K Stress',
+        cell: ({ row }) => {
+          const imp = row.original.risk.impact5kPct;
+          return (
+            <div
+              className={cn(
+                'text-right font-mono text-xs font-medium tabular-nums',
+                imp <= 1
+                  ? 'text-emerald-400'
+                  : imp <= 5
+                  ? 'text-amber-400'
+                  : 'text-red-400'
+              )}
+            >
+              {imp.toFixed(2)}%
+            </div>
+          );
+        },
+      },
+      {
+        id: 'score',
+        accessorFn: (row) => row.risk.score,
+        header: 'TailRisk',
+        cell: ({ row }) => {
+          const r = row.original.risk;
+          const gm = gradeMeta(r.grade);
+          return (
+            <div className="flex justify-end">
+              <Badge
+                variant="outline"
+                className={cn(
+                  'gap-1.5 rounded px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums',
+                  gm.badgeClass
+                )}
+              >
+                <span className={cn('size-1.5 rounded-full', gm.dotClass)} />
+                <span>{r.score}</span>
+              </Badge>
+            </div>
+          );
+        },
+      },
+      {
+        id: 'actions',
+        header: '',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <div
+              className="flex items-center justify-end gap-1"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-6 px-2 text-[11px]"
+                onClick={() => onGoToSizer(p)}
+              >
+                Size
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                onClick={() => onGoToClmm(p)}
+              >
+                CLMM
+              </Button>
+            </div>
+          );
+        },
+      },
+    ],
+    [onGoToSizer, onGoToClmm]
+  );
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data: filteredPools,
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
 
   return (
-    <div className="space-y-4">
-      {/* KPI Overview Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-            Live Solana Pools
-          </div>
-          <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#E6EDF3]">
-            {pools.length}
-          </div>
-          <div className="mt-0.5 text-xs text-[#8B949E]">
-            Mode: <span className="text-[#E6EDF3]">{mode.toUpperCase()}</span>
+    <div className="flex flex-col border border-border bg-card">
+      {/* Hairline Telemetry Ribbon (replaces generic floating KPI card grid) */}
+      <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border md:grid-cols-4 md:divide-y-0">
+        <div className="flex flex-col gap-0.5 px-4 py-3">
+          <span className="text-xs text-muted-foreground">Scanned Solana Pools</span>
+          <div className="flex items-baseline gap-2 font-mono tabular-nums">
+            <span className="text-lg font-semibold text-foreground">{pools.length}</span>
+            <span className="text-xs text-muted-foreground">
+              {fmtUsd(summary.totalVol24, true)} 24h vol
+            </span>
           </div>
         </div>
-        <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-            Mean TailRisk Score
+        <div className="flex flex-col gap-0.5 px-4 py-3">
+          <MetricTooltip
+            label="Mean TailRisk Score"
+            formula="Score = Depth(25) + Slip(25) + Flow(20) + Age/FDV(15) + Vol(15)"
+            detail="Higher score indicates deeper liquidity and healthier orderflow; lower flags long-tail exit traps."
+          />
+          <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
+            <span className="text-lg font-semibold text-foreground">
+              {summary.avgScore}
+            </span>
+            <span className="text-xs text-muted-foreground">/ 100</span>
           </div>
-          <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#E6EDF3]">
-            {summary.avgScore}{' '}
-            <span className="text-xs font-normal text-[#8B949E]">/ 100</span>
-          </div>
-          <div className="mt-0.5 text-xs text-[#8B949E]">Higher = safer liquidity</div>
         </div>
-        <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-            Exit-Trap Pools (&lt;$50K TVL)
+        <div className="flex flex-col gap-0.5 px-4 py-3">
+          <span className="text-xs text-muted-foreground">Shallow Pools (&lt;$50K TVL)</span>
+          <div className="flex items-baseline gap-2 font-mono tabular-nums">
+            <span
+              className={cn(
+                'text-lg font-semibold',
+                summary.shallowCount > 0 ? 'text-red-400' : 'text-foreground'
+              )}
+            >
+              {summary.shallowCount}
+            </span>
+            <span className="text-xs text-muted-foreground">strict size caps required</span>
           </div>
-          <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#FF4D6D]">
-            {summary.shallowCount}
-          </div>
-          <div className="mt-0.5 text-xs text-[#8B949E]">Require strict slippage caps</div>
         </div>
-        <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-            Median $5K Order Impact
+        <div className="flex flex-col gap-0.5 px-4 py-3">
+          <MetricTooltip
+            label="Median $5K Tail Stress"
+            formula="Impact = S / (TVL/2 + S)"
+            detail="Worst-case single-pool constant-product impact bound when concentrated ticks thin out."
+          />
+          <div className="flex items-baseline gap-2 font-mono tabular-nums">
+            <span className="text-lg font-semibold text-amber-400">
+              {summary.medianImpact5k.toFixed(2)}%
+            </span>
+            <span className="text-xs text-muted-foreground">single-pool bound</span>
           </div>
-          <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F5A623]">
-            {summary.medianImpact5k.toFixed(2)}%
-          </div>
-          <div className="mt-0.5 text-xs text-[#8B949E]">Constant-product AMM model</div>
         </div>
       </div>
 
-      {/* Filter & Search Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#1E2530] bg-[#11151C] p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: 'trending', label: 'Trending Pools' },
-              { id: 'top', label: 'Top 24h Volume' },
-              { id: 'new', label: 'New Launches' },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.id}
-              onClick={() => onChangeMode(m.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                mode === m.id && !searchQuery
-                  ? 'bg-[#00E5A0] text-[#090B0E]'
-                  : 'border border-[#1E2530] bg-[#161B24] text-[#8B949E] hover:text-[#E6EDF3]'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
+      {/* Filter & Search Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/50 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ToggleGroup
+            type="single"
+            value={searchQuery ? '' : mode}
+            onValueChange={(v) => {
+              if (v === 'trending' || v === 'top' || v === 'new') {
+                onChangeMode(v);
+              }
+            }}
+            size="sm"
+            variant="outline"
+          >
+            <ToggleGroupItem value="trending" className="h-7 px-2.5 text-xs">
+              Trending
+            </ToggleGroupItem>
+            <ToggleGroupItem value="top" className="h-7 px-2.5 text-xs">
+              Top 24h Volume
+            </ToggleGroupItem>
+            <ToggleGroupItem value="new" className="h-7 px-2.5 text-xs">
+              New Launches
+            </ToggleGroupItem>
+          </ToggleGroup>
 
-          <div className="mx-1 hidden h-5 w-px bg-[#1E2530] sm:block" />
+          <Separator orientation="vertical" className="hidden h-4 sm:block" />
 
-          {(
-            [
-              { id: 'all', label: 'All Risk' },
-              { id: 'extreme', label: 'Tail <45' },
-              { id: 'elevated', label: 'Elevated 45-64' },
-              { id: 'healthy', label: 'Healthier 65+' },
-            ] as const
-          ).map((rf) => (
-            <button
-              key={rf.id}
-              onClick={() => setRiskFilter(rf.id)}
-              className={`rounded-md px-2.5 py-1 text-xs transition ${
-                riskFilter === rf.id
-                  ? 'border border-[#00E5A0]/50 bg-[#00E5A0]/10 text-[#00E5A0]'
-                  : 'border border-[#1E2530] bg-[#090B0E] text-[#8B949E] hover:text-[#E6EDF3]'
-              }`}
-            >
-              {rf.label}
-            </button>
-          ))}
+          <ToggleGroup
+            type="single"
+            value={riskFilter}
+            onValueChange={(v) => {
+              if (v === 'all' || v === 'extreme' || v === 'elevated' || v === 'healthy') {
+                setRiskFilter(v);
+              }
+            }}
+            size="sm"
+            variant="outline"
+          >
+            <ToggleGroupItem value="all" className="h-7 px-2 text-xs">
+              All
+            </ToggleGroupItem>
+            <ToggleGroupItem value="extreme" className="h-7 px-2 text-xs">
+              Tail &lt;45
+            </ToggleGroupItem>
+            <ToggleGroupItem value="elevated" className="h-7 px-2 text-xs">
+              45–64
+            </ToggleGroupItem>
+            <ToggleGroupItem value="healthy" className="h-7 px-2 text-xs">
+              65+
+            </ToggleGroupItem>
+          </ToggleGroup>
         </div>
 
         <form
@@ -208,397 +433,398 @@ export default function ScannerTab({
             e.preventDefault();
             onSearchSubmit(draftQuery);
           }}
-          className="flex flex-1 items-center gap-2 sm:max-w-sm"
+          className="flex flex-1 items-center gap-1.5 sm:max-w-sm"
         >
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#8B949E]" />
-            <input
-              type="text"
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              aria-label="Search Solana pool, token, or mint"
+              name="pool-search"
+              autoComplete="off"
+              spellCheck={false}
               value={draftQuery}
               onChange={(e) => setDraftQuery(e.target.value)}
-              placeholder="Search token, mint, or pool (e.g. JUP, BONK)..."
-              className="w-full rounded-md border border-[#1E2530] bg-[#090B0E] py-1.5 pl-8 pr-3 text-xs text-[#E6EDF3] placeholder:text-[#8B949E]/70 focus:border-[#00E5A0] focus:outline-none"
+              placeholder="Search symbol, mint, or pool…"
+              className="h-7 pl-8 text-xs"
             />
           </div>
-          <button
-            type="submit"
-            className="rounded-md border border-[#1E2530] bg-[#161B24] px-3 py-1.5 text-xs font-medium text-[#E6EDF3] hover:border-[#00E5A0]/50"
-          >
+          <Button type="submit" variant="secondary" size="sm" className="h-7 px-2.5 text-xs">
             Search
-          </button>
-          {searchQuery && (
-            <button
+          </Button>
+          {searchQuery ? (
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
               onClick={() => {
                 setDraftQuery('');
                 onSearchSubmit('');
               }}
-              className="rounded-md border border-[#1E2530] bg-[#090B0E] px-2.5 py-1.5 text-xs text-[#8B949E] hover:text-[#E6EDF3]"
             >
               Clear
-            </button>
-          )}
-          <button
+            </Button>
+          ) : null}
+          <Button
             type="button"
-            onClick={onRefresh}
+            variant="outline"
+            size="sm"
+            aria-label="Refresh Solana pool feed"
             disabled={loading}
-            className="rounded-md border border-[#1E2530] bg-[#161B24] p-1.5 text-[#8B949E] hover:text-[#00E5A0] disabled:opacity-50"
-            title="Refresh live CoinGecko pool feed"
+            onClick={onRefresh}
+            className="size-7 p-0"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+            <RefreshCw
+              aria-hidden="true"
+              className={cn('size-3.5', loading && 'animate-spin')}
+            />
+          </Button>
         </form>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-[#FF4D6D]/40 bg-[#FF4D6D]/10 px-4 py-3 text-xs text-[#FF4D6D]">
-          {error}
+      {error ? (
+        <div className="border-b border-border p-3">
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         </div>
-      )}
+      ) : null}
 
-      {/* Main Split: Pool Table + Selected Risk Breakdown Drawer */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* Table */}
-        <div className="overflow-hidden rounded-lg border border-[#1E2530] bg-[#11151C] xl:col-span-8">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#1E2530] bg-[#0D1015] text-[11px] uppercase tracking-wider text-[#8B949E]">
-                  <th className="px-3 py-2.5 font-medium">Pool / DEX</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Price / 24h</th>
-                  <th className="px-3 py-2.5 text-right font-medium">
-                    <button
-                      onClick={() => toggleSort('reserveUsd')}
-                      className="inline-flex items-center gap-1 hover:text-[#E6EDF3]"
-                    >
-                      TVL <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-2.5 text-right font-medium">
-                    <button
-                      onClick={() => toggleSort('volumeH24Usd')}
-                      className="inline-flex items-center gap-1 hover:text-[#E6EDF3]"
-                    >
-                      24h Vol <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-2.5 text-right font-medium">
-                    <button
-                      onClick={() => toggleSort('impact5kPct')}
-                      className="inline-flex items-center gap-1 hover:text-[#E6EDF3]"
-                    >
-                      $5K Impact <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-2.5 text-right font-medium">
-                    <button
-                      onClick={() => toggleSort('score')}
-                      className="inline-flex items-center gap-1 hover:text-[#E6EDF3]"
-                    >
-                      TailRisk <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-2.5 text-right font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1E2530]/70">
-                {loading && pools.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-[#8B949E]">
-                      Fetching live Solana DEX pools from CoinGecko...
-                    </td>
-                  </tr>
-                ) : filteredPools.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-[#8B949E]">
-                      No pools matched the current filter.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredPools.map((pool) => {
-                    const isSelected = selectedPool?.address === pool.address;
-                    const gm = gradeMeta(pool.risk.grade);
-                    const impactColor =
-                      pool.risk.impact5kPct <= 1
-                        ? 'text-[#00E5A0]'
-                        : pool.risk.impact5kPct <= 5
-                        ? 'text-[#F5A623]'
-                        : 'text-[#FF4D6D]';
-
+      {/* Split-Pane Workbench: TanStack Table (Left) + Live TradingView Chart & Risk Inspector (Right) */}
+      <div className="grid grid-cols-1 divide-y divide-border xl:grid-cols-12 xl:divide-x xl:divide-y-0">
+        {/* Data Grid */}
+        <div className="overflow-x-auto xl:col-span-7">
+          <Table>
+            <TableHeader className="bg-background/40">
+              {table.getHeaderGroups().map((hg) => (
+                <TableRow key={hg.id} className="hover:bg-transparent">
+                  {hg.headers.map((header) => {
+                    const canSort = header.column.getCanSort();
+                    const sorted = header.column.getIsSorted();
+                    const isRight = header.id !== 'name';
                     return (
-                      <tr
-                        key={pool.address}
-                        onClick={() => onSelectPool(pool)}
-                        className={`cursor-pointer transition ${
-                          isSelected
-                            ? 'bg-[#161B24]'
-                            : 'hover:bg-[#161B24]/60'
-                        }`}
+                      <TableHead
+                        key={header.id}
+                        className={cn(
+                          'h-8 px-3 text-[11px] font-medium text-muted-foreground',
+                          isRight && 'text-right'
+                        )}
                       >
-                        <td className="px-3 py-2.5">
-                          <div className="font-medium text-[#E6EDF3]">{pool.name}</div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#8B949E]">
-                            <span className="rounded bg-[#090B0E] px-1.5 py-0.5 font-mono text-[10px]">
-                              {pool.dex}
-                            </span>
-                            <span className="font-mono">
-                              {pool.address.slice(0, 4)}..{pool.address.slice(-4)}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                          <div className="text-[#E6EDF3]">{fmtPrice(pool.priceUsd)}</div>
-                          <div
-                            className={`text-[11px] ${
-                              pool.priceChangeH24Pct >= 0
-                                ? 'text-[#00E5A0]'
-                                : 'text-[#FF4D6D]'
-                            }`}
+                        {canSort ? (
+                          <button
+                            type="button"
+                            onClick={header.column.getToggleSortingHandler()}
+                            className={cn(
+                              'inline-flex items-center gap-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                              isRight && 'justify-end'
+                            )}
                           >
-                            {fmtPct(pool.priceChangeH24Pct, true)}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#E6EDF3]">
-                          {fmtUsd(pool.reserveUsd, true)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                          <div className="text-[#E6EDF3]">
-                            {fmtUsd(pool.volumeH24Usd, true)}
-                          </div>
-                          <div className="text-[11px] text-[#8B949E]">
-                            {pool.risk.volToTvlRatio.toFixed(2)}x TVL
-                          </div>
-                        </td>
-                        <td
-                          className={`px-3 py-2.5 text-right font-mono font-medium tabular-nums ${impactColor}`}
-                        >
-                          {pool.risk.impact5kPct.toFixed(2)}%
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${gm.textClass} ${gm.bgClass} ${gm.borderClass}`}
-                          >
-                            <span>{pool.risk.score}</span>
-                            <span className="text-[10px] opacity-80">
-                              {gm.label.split(' ')[0]}
-                            </span>
-                          </span>
-                        </td>
-                        <td
-                          className="px-3 py-2.5 text-right"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center gap-1 whitespace-nowrap">
-                            <button
-                              onClick={() => onGoToSizer(pool)}
-                              className="whitespace-nowrap rounded border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-2 py-1 text-[11px] font-medium text-[#00E5A0] hover:bg-[#00E5A0]/20"
-                            >
-                              Size →
-                            </button>
-                            <button
-                              onClick={() => onGoToClmm(pool)}
-                              className="whitespace-nowrap rounded border border-[#1E2530] bg-[#090B0E] px-2 py-1 text-[11px] text-[#E6EDF3] hover:border-[#8B949E]"
-                            >
-                              CLMM →
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Selected Pool Inspector Drawer */}
-        <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-4 xl:col-span-4">
-          {selectedPool ? (
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-2 border-b border-[#1E2530] pb-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-[#E6EDF3]">
-                      {selectedPool.name}
-                    </h3>
-                    <span
-                      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                        gradeMeta(selectedPool.risk.grade).textClass
-                      } ${gradeMeta(selectedPool.risk.grade).bgClass} ${
-                        gradeMeta(selectedPool.risk.grade).borderClass
-                      }`}
-                    >
-                      {selectedPool.risk.score}/100 ·{' '}
-                      {gradeMeta(selectedPool.risk.grade).label}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-[#8B949E]">
-                    <span>{selectedPool.dex}</span>
-                    <span>·</span>
-                    <span>
-                      Age:{' '}
-                      {selectedPool.risk.ageHours >= 48
-                        ? `${(selectedPool.risk.ageHours / 24).toFixed(0)}d`
-                        : `${selectedPool.risk.ageHours.toFixed(1)}h`}
-                    </span>
-                    {selectedPool.risk.fdvToTvlRatio > 0 && (
-                      <>
-                        <span>·</span>
-                        <span>FDV/TVL: {selectedPool.risk.fdvToTvlRatio.toFixed(1)}x</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <a
-                  href={`https://www.geckoterminal.com/solana/pools/${selectedPool.address}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded border border-[#1E2530] bg-[#090B0E] p-1.5 text-[#8B949E] hover:text-[#00E5A0]"
-                  title="Open pool on GeckoTerminal"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              </div>
-
-              {/* 5 Sub-Score Bars */}
-              <div className="space-y-2.5">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-[#8B949E]">
-                  Risk Component Breakdown
-                </div>
-                {[
-                  {
-                    label: 'Reserve Depth',
-                    val: selectedPool.risk.subScores.reserveDepth,
-                    max: 25,
-                  },
-                  {
-                    label: 'Slippage Resilience ($5K)',
-                    val: selectedPool.risk.subScores.slippageImpact,
-                    max: 25,
-                  },
-                  {
-                    label: 'Orderflow Balance & Traders',
-                    val: selectedPool.risk.subScores.orderflowBalance,
-                    max: 20,
-                  },
-                  {
-                    label: 'Pool Maturity & FDV Ratio',
-                    val: selectedPool.risk.subScores.maturityAndFdv,
-                    max: 15,
-                  },
-                  {
-                    label: 'Volatility Stability',
-                    val: selectedPool.risk.subScores.volatilityStability,
-                    max: 15,
-                  },
-                ].map((row) => {
-                  const pct = Math.min(100, (row.val / row.max) * 100);
-                  const barColor =
-                    pct >= 70
-                      ? 'bg-[#00E5A0]'
-                      : pct >= 45
-                      ? 'bg-[#F5A623]'
-                      : 'bg-[#FF4D6D]';
-                  return (
-                    <div key={row.label} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[#8B949E]">{row.label}</span>
-                        <span className="font-mono tabular-nums text-[#E6EDF3]">
-                          {row.val.toFixed(1)} / {row.max}
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#090B0E]">
-                        <div
-                          className={`h-full rounded-full ${barColor}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Flags */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-[#8B949E]">
-                  Tail-Risk Diagnostics
-                </div>
-                {selectedPool.risk.flags.length === 0 ? (
-                  <div className="flex items-center gap-2 rounded border border-[#00E5A0]/30 bg-[#00E5A0]/10 px-3 py-2 text-xs text-[#00E5A0]">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    <span>No critical liquidity or flow anomalies flagged.</span>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    {selectedPool.risk.flags.map((flag) => (
-                      <div
-                        key={flag}
-                        className="flex items-start gap-2 rounded border border-[#F5A623]/30 bg-[#F5A623]/10 px-2.5 py-1.5 text-xs text-[#F5A623]"
-                      >
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>{flag}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Slippage Ladder */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-[#8B949E]">
-                  Modeled Exit Slippage Ladder
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[1_000, 5_000, 25_000, 100_000].map((size) => {
-                    const imp =
-                      computeConstantProductImpact(size, selectedPool.reserveUsd) * 100;
-                    return (
-                      <div
-                        key={size}
-                        className="rounded border border-[#1E2530] bg-[#090B0E] p-2 text-center"
-                      >
-                        <div className="text-[10px] text-[#8B949E]">
-                          ${size >= 1000 ? `${size / 1000}K` : size}
-                        </div>
-                        <div
-                          className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
-                            imp <= 1
-                              ? 'text-[#00E5A0]'
-                              : imp <= 5
-                              ? 'text-[#F5A623]'
-                              : 'text-[#FF4D6D]'
-                          }`}
-                        >
-                          {imp.toFixed(2)}%
-                        </div>
-                      </div>
+                            {flexRender(
+                              header.column.columnDef.header,
+                              header.getContext()
+                            )}
+                            {sorted === 'asc' ? (
+                              <ArrowUp className="size-3" aria-hidden="true" />
+                            ) : sorted === 'desc' ? (
+                              <ArrowDown className="size-3" aria-hidden="true" />
+                            ) : (
+                              <ArrowUpDown className="size-3 opacity-50" aria-hidden="true" />
+                            )}
+                          </button>
+                        ) : (
+                          flexRender(header.column.columnDef.header, header.getContext())
+                        )}
+                      </TableHead>
                     );
                   })}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {loading && pools.length === 0 ? (
+                Array.from({ length: 8 }).map((_, idx) => (
+                  <TableRow key={`skel-${idx}`}>
+                    <TableCell colSpan={7} className="px-3 py-2.5">
+                      <Skeleton className="h-5 w-full" />
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : table.getRowModel().rows.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={7}
+                    className="py-10 text-center text-xs text-muted-foreground"
+                  >
+                    No Solana pools match this risk filter. Try switching to All or clearing search.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                table.getRowModel().rows.map((row) => {
+                  const isSelected = selectedPool?.address === row.original.address;
+                  return (
+                    <TableRow
+                      key={row.id}
+                      onClick={() => onSelectPool(row.original)}
+                      className={cn(
+                        'cursor-pointer transition-colors',
+                        isSelected ? 'bg-accent/80' : 'hover:bg-accent/40'
+                      )}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id} className="px-3 py-2">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {/* Right Split-Pane Inspector with TradingView Candlestick Chart */}
+        <div className="flex flex-col xl:col-span-5">
+          {selectedPool ? (
+            <>
+              {/* Inspector Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <PairAvatar
+                    baseSymbol={selectedPool.baseSymbol}
+                    quoteSymbol={selectedPool.quoteSymbol}
+                    baseImageUrl={selectedPool.baseImageUrl}
+                    quoteImageUrl={selectedPool.quoteImageUrl}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2
+                        translate="no"
+                        className="truncate text-sm font-semibold text-foreground"
+                      >
+                        {selectedPool.name}
+                      </h2>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          'rounded px-1.5 py-0 font-mono text-[10px]',
+                          gradeMeta(selectedPool.risk.grade).badgeClass
+                        )}
+                      >
+                        {selectedPool.risk.score}/100 ·{' '}
+                        {gradeMeta(selectedPool.risk.grade).label}
+                      </Badge>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      <span className="text-foreground">
+                        {fmtPrice(selectedPool.priceUsd)}
+                      </span>
+                      <span
+                        className={
+                          selectedPool.priceChangeH24Pct >= 0
+                            ? 'text-emerald-400'
+                            : 'text-red-400'
+                        }
+                      >
+                        {fmtPct(selectedPool.priceChangeH24Pct, true)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{selectedPool.dex}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Age{' '}
+                        {selectedPool.risk.ageHours >= 48
+                          ? `${(selectedPool.risk.ageHours / 24).toFixed(0)}d`
+                          : `${selectedPool.risk.ageHours.toFixed(1)}h`}
+                      </span>
+                      {selectedPool.risk.fdvToTvlRatio > 0 ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>FDV/TVL {selectedPool.risk.fdvToTvlRatio.toFixed(1)}×</span>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  asChild
+                  className="size-7 shrink-0 p-0"
+                >
+                  <a
+                    href={`https://www.geckoterminal.com/solana/pools/${selectedPool.address}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Inspect ${selectedPool.name} on GeckoTerminal`}
+                  >
+                    <ExternalLink className="size-3.5" aria-hidden="true" />
+                  </a>
+                </Button>
               </div>
 
-              {/* Quick Actions */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  onClick={() => onGoToSizer(selectedPool)}
-                  className="flex items-center justify-center gap-1.5 rounded-md bg-[#00E5A0] px-3 py-2 text-xs font-semibold text-[#090B0E] transition hover:bg-[#00E5A0]/90"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  Size Safe Trade
-                </button>
-                <button
-                  onClick={() => onGoToClmm(selectedPool)}
-                  className="flex items-center justify-center gap-1.5 rounded-md border border-[#1E2530] bg-[#161B24] px-3 py-2 text-xs font-medium text-[#E6EDF3] transition hover:border-[#00E5A0]/50"
-                >
-                  <BarChart3 className="h-3.5 w-3.5" />
-                  Backtest CLMM LP
-                </button>
+              {/* TradingView Lightweight Charts Candlestick Canvas */}
+              <div className="border-b border-border">
+                <div className="flex items-center justify-between border-b border-border/60 bg-background/40 px-4 py-1.5 text-[11px] text-muted-foreground">
+                  <span>96H Spot Candles &amp; Volume (CoinGecko OHLCV)</span>
+                  <span className="font-mono">1H Interval</span>
+                </div>
+                <CandlestickChart
+                  candles={selectedCandles}
+                  loading={candlesLoading}
+                  height={210}
+                />
               </div>
-            </div>
+
+              {/* Risk Factor Decomposition */}
+              <div className="flex flex-col gap-4 p-4">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-medium text-foreground">
+                      TailRisk Decomposition
+                    </h3>
+                    <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                      24h Flow: {selectedPool.buysH24.toLocaleString()}B /{' '}
+                      {selectedPool.sellsH24.toLocaleString()}S
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {[
+                      {
+                        label: 'Reserve Depth',
+                        val: selectedPool.risk.subScores.reserveDepth,
+                        max: 25,
+                      },
+                      {
+                        label: 'Slippage Resilience ($5K)',
+                        val: selectedPool.risk.subScores.slippageImpact,
+                        max: 25,
+                      },
+                      {
+                        label: 'Orderflow Balance & Traders',
+                        val: selectedPool.risk.subScores.orderflowBalance,
+                        max: 20,
+                      },
+                      {
+                        label: 'Pool Maturity & FDV Ratio',
+                        val: selectedPool.risk.subScores.maturityAndFdv,
+                        max: 15,
+                      },
+                      {
+                        label: 'Volatility Stability',
+                        val: selectedPool.risk.subScores.volatilityStability,
+                        max: 15,
+                      },
+                    ].map((row) => {
+                      const pct = Math.min(100, (row.val / row.max) * 100);
+                      const barClass =
+                        pct >= 70
+                          ? 'bg-emerald-500'
+                          : pct >= 45
+                          ? 'bg-amber-500'
+                          : 'bg-red-500';
+                      return (
+                        <div key={row.label} className="flex flex-col gap-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-muted-foreground">{row.label}</span>
+                            <span className="font-mono tabular-nums text-foreground">
+                              {row.val.toFixed(1)} / {row.max}
+                            </span>
+                          </div>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
+                            <div
+                              className={cn('h-full', barClass)}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Risk Diagnostics */}
+                {selectedPool.risk.flags.length > 0 ? (
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="text-xs font-medium text-foreground">Risk Diagnostics</h3>
+                    <div className="flex flex-col gap-1.5">
+                      {selectedPool.risk.flags.map((flag) => (
+                        <div
+                          key={flag}
+                          className="rounded-md border border-amber-500/25 bg-amber-500/5 px-2.5 py-1.5 text-xs text-amber-300"
+                        >
+                          {flag}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-md border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-400">
+                    No structural liquidity or flow anomalies flagged at current depth.
+                  </div>
+                )}
+
+                {/* Slippage Ladder */}
+                <div className="flex flex-col gap-1.5">
+                  <MetricTooltip
+                    label="Single-Pool Tail Slippage Bound"
+                    formula="Impact = S / (TVL/2 + S)"
+                    detail="Modeled worst-case single-pool impact. Compare against live Jupiter aggregated routing in Execution & Sizing."
+                  />
+                  <div className="grid grid-cols-4 divide-x divide-border rounded-md border border-border bg-background/50">
+                    {[1_000, 5_000, 25_000, 100_000].map((size) => {
+                      const imp =
+                        computeConstantProductImpact(size, selectedPool.reserveUsd) * 100;
+                      return (
+                        <div key={size} className="flex flex-col items-center py-2">
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            ${size / 1000}K
+                          </span>
+                          <span
+                            className={cn(
+                              'font-mono text-xs font-medium tabular-nums',
+                              imp <= 1
+                                ? 'text-emerald-400'
+                                : imp <= 5
+                                ? 'text-amber-400'
+                                : 'text-red-400'
+                            )}
+                          >
+                            {imp.toFixed(2)}%
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Primary & Secondary Actions */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => onGoToSizer(selectedPool)}
+                  >
+                    Open in Position Sizer
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onGoToClmm(selectedPool)}
+                  >
+                    Backtest CLMM Range
+                  </Button>
+                </div>
+              </div>
+            </>
           ) : (
-            <div className="py-12 text-center text-xs text-[#8B949E]">
-              Select any pool to inspect liquidity depth & tail-risk breakdown.
+            <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
+              Select a pool row to inspect candlesticks, risk scores, and liquidity depth.
             </div>
           )}
         </div>

@@ -35,38 +35,43 @@ export function fmtPct(n: number, showPlus = false): string {
 
 export function gradeMeta(grade: TailRiskGrade): {
   label: string;
+  shortLabel: string;
   textClass: string;
-  bgClass: string;
-  borderClass: string;
+  dotClass: string;
+  badgeClass: string;
 } {
   switch (grade) {
     case 'LOW_RISK':
       return {
-        label: 'LOW RISK',
-        textClass: 'text-[#00E5A0]',
-        bgClass: 'bg-[#00E5A0]/10',
-        borderClass: 'border-[#00E5A0]/30',
+        label: 'Low Risk',
+        shortLabel: 'LOW',
+        textClass: 'text-emerald-400',
+        dotClass: 'bg-emerald-400',
+        badgeClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400',
       };
     case 'MODERATE':
       return {
-        label: 'MODERATE',
-        textClass: 'text-[#7DD3FC]',
-        bgClass: 'bg-[#7DD3FC]/10',
-        borderClass: 'border-[#7DD3FC]/30',
+        label: 'Moderate',
+        shortLabel: 'MOD',
+        textClass: 'text-zinc-200',
+        dotClass: 'bg-zinc-300',
+        badgeClass: 'border-zinc-700 bg-zinc-800/80 text-zinc-200',
       };
     case 'ELEVATED':
       return {
-        label: 'ELEVATED',
-        textClass: 'text-[#F5A623]',
-        bgClass: 'bg-[#F5A623]/10',
-        borderClass: 'border-[#F5A623]/30',
+        label: 'Elevated',
+        shortLabel: 'ELEV',
+        textClass: 'text-amber-400',
+        dotClass: 'bg-amber-400',
+        badgeClass: 'border-amber-500/25 bg-amber-500/10 text-amber-400',
       };
     case 'EXTREME_TAIL':
       return {
-        label: 'EXTREME TAIL',
-        textClass: 'text-[#FF4D6D]',
-        bgClass: 'bg-[#FF4D6D]/10',
-        borderClass: 'border-[#FF4D6D]/30',
+        label: 'Extreme Tail',
+        shortLabel: 'TAIL',
+        textClass: 'text-red-400',
+        dotClass: 'bg-red-400',
+        badgeClass: 'border-red-500/25 bg-red-500/10 text-red-400',
       };
   }
 }

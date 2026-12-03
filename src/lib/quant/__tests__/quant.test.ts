@@ -167,16 +167,22 @@ describe('Portfolio Correlation, VaR/CVaR & Stress Engine', () => {
       A: [0.01, -0.02, 0.03, -0.01, 0.02],
       B: [0.02, -0.04, 0.05, -0.02, 0.03],
       C: [-0.01, 0.02, -0.03, 0.01, -0.02],
+      SHORT: [0.01],
     });
-    expect(symbols).toEqual(['A', 'B', 'C']);
-    for (let i = 0; i < matrix.length; i++) {
+    expect(symbols).toEqual(['A', 'B', 'C', 'SHORT']);
+    for (let i = 0; i < 3; i++) {
       expect(matrix[i][i]).toBe(1);
-      for (let j = 0; j < matrix.length; j++) {
+      for (let j = 0; j < 3; j++) {
         expect(matrix[i][j]).toBe(matrix[j][i]);
-        expect(matrix[i][j]).toBeGreaterThanOrEqual(-1);
-        expect(matrix[i][j]).toBeLessThanOrEqual(1);
+        expect(matrix[i][j]).not.toBeNull();
+        expect(matrix[i][j] as number).toBeGreaterThanOrEqual(-1);
+        expect(matrix[i][j] as number).toBeLessThanOrEqual(1);
       }
     }
+    // Insufficient history asset must yield null (never fabricate 0.00)
+    expect(matrix[0][3]).toBeNull();
+    expect(matrix[3][0]).toBeNull();
+    expect(matrix[3][3]).toBe(1);
 
     const solPrices = [100, 102, 95, 90, 96, 88, 92, 85, 89, 82, 84, 80, 86, 78, 81, 75, 79, 77, 83, 81];
     const tokenPrices = solPrices.map((p, idx) => p * (0.5 + idx * 0.002));

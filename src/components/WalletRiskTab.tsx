@@ -1,10 +1,35 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, AlertOctagon, Flame, Search, Wallet } from 'lucide-react';
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  type ColumnDef,
+  type SortingState,
+  useReactTable,
+} from '@tanstack/react-table';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search, Wallet } from 'lucide-react';
+import { MetricTooltip } from '@/components/MetricTooltip';
+import { TokenAvatar } from '@/components/TokenAvatar';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Slider } from '@/components/ui/slider';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { fmtUsd } from '@/lib/format';
 import { runStressScenario } from '@/lib/quant/portfolio';
-import { PortfolioRiskMetrics } from '@/lib/quant/types';
+import { HoldingRiskItem, PortfolioRiskMetrics } from '@/lib/quant/types';
+import { cn } from '@/lib/utils';
 
 const SAMPLE_LIVE_WALLET = 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg';
 
@@ -25,6 +50,9 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<WalletApiResponse | null>(null);
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: 'valueUsd', desc: true },
+  ]);
 
   const [solShockPct, setSolShockPct] = useState(-35);
   const [liquidityCrunchPct, setLiquidityCrunchPct] = useState(50);
@@ -84,55 +112,182 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
     return runStressScenario(data.metrics, solShockPct, liquidityCrunchPct);
   }, [data, solShockPct, liquidityCrunchPct]);
 
-  function corrColor(val: number, isDiag: boolean): string {
-    if (isDiag) return 'bg-[#161B24] text-[#8B949E]';
-    if (val >= 0.75) return 'bg-[#FF4D6D]/30 text-[#FF4D6D]';
-    if (val >= 0.45) return 'bg-[#F5A623]/25 text-[#F5A623]';
-    if (val <= -0.2) return 'bg-[#7DD3FC]/20 text-[#7DD3FC]';
-    return 'bg-[#00E5A0]/15 text-[#00E5A0]';
-  }
-
   const metrics = data?.metrics;
 
+  const columns = useMemo<ColumnDef<HoldingRiskItem>[]>(
+    () => [
+      {
+        accessorKey: 'symbol',
+        header: 'Asset',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const h = row.original;
+          return (
+            <div className="flex items-center gap-2.5">
+              <TokenAvatar symbol={h.symbol} imageUrl={h.imageUrl} size="md" />
+              <div className="min-w-0">
+                <div translate="no" className="text-xs font-medium text-foreground">
+                  {h.symbol}
+                </div>
+                <div
+                  translate="no"
+                  className="font-mono text-[10px] text-muted-foreground"
+                >
+                  {h.mint.slice(0, 5)}…{h.mint.slice(-4)}
+                </div>
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'balance',
+        header: 'Balance',
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs tabular-nums text-foreground">
+            {row.original.balance.toLocaleString('en-US', {
+              maximumFractionDigits: row.original.balance < 10 ? 3 : 0,
+            })}
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'valueUsd',
+        header: 'Live Value',
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs tabular-nums text-foreground">
+            {fmtUsd(row.original.valueUsd)}
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'weightPct',
+        header: 'Weight',
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+            {row.original.weightPct.toFixed(1)}%
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'poolTvlUsd',
+        header: 'Primary Pool TVL',
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs tabular-nums text-foreground">
+            {fmtUsd(row.original.poolTvlUsd, true)}
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'instantExitImpactPct',
+        header: 'Exit Impact',
+        cell: ({ row }) => {
+          const imp = row.original.instantExitImpactPct;
+          return (
+            <div
+              className={cn(
+                'text-right font-mono text-xs tabular-nums',
+                imp <= 0.5
+                  ? 'text-emerald-400'
+                  : imp <= 2.5
+                  ? 'text-amber-400'
+                  : 'text-red-400'
+              )}
+            >
+              {imp.toFixed(2)}%
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'instantExitHaircutUsd',
+        header: 'Exit Haircut',
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs tabular-nums text-amber-400">
+            -{fmtUsd(row.original.instantExitHaircutUsd)}
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'solBeta',
+        header: 'SOL Beta',
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs tabular-nums text-foreground">
+            {row.original.solBeta.toFixed(2)}×
+          </div>
+        ),
+      },
+    ],
+    []
+  );
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data: metrics?.holdings || [],
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+
+  function corrCellClass(val: number | null, isDiag: boolean): string {
+    if (isDiag) return 'bg-secondary text-muted-foreground';
+    if (val === null) return 'bg-background/40 text-muted-foreground/60';
+    if (val >= 0.75) return 'bg-red-500/20 text-red-300';
+    if (val >= 0.45) return 'bg-amber-500/15 text-amber-300';
+    if (val <= -0.2) return 'bg-zinc-700/60 text-zinc-200';
+    return 'bg-emerald-500/10 text-emerald-400';
+  }
+
   return (
-    <div className="space-y-4">
-      {/* Wallet Search & Preset Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
+    <div className="flex flex-col border border-border bg-card">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/40 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => inspectPortfolio('benchmark')}
+          <Button
+            type="button"
+            variant={data?.mode === 'benchmark' ? 'default' : 'outline'}
+            size="sm"
             disabled={loading}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-              data?.mode === 'benchmark'
-                ? 'bg-[#00E5A0] text-[#090B0E]'
-                : 'border border-[#1E2530] bg-[#161B24] text-[#E6EDF3] hover:border-[#00E5A0]/50'
-            }`}
+            onClick={() => inspectPortfolio('benchmark')}
+            className="h-7 text-xs"
           >
-            6-Asset Solana Benchmark (Live)
-          </button>
-          <button
+            6-Asset Solana Benchmark
+          </Button>
+          <Button
+            type="button"
+            variant={
+              data?.mode === 'address' && data.address === SAMPLE_LIVE_WALLET
+                ? 'default'
+                : 'outline'
+            }
+            size="sm"
+            disabled={loading}
             onClick={() => {
               setAddressInput(SAMPLE_LIVE_WALLET);
               inspectPortfolio('address', SAMPLE_LIVE_WALLET);
             }}
-            disabled={loading}
-            className="rounded-md border border-[#1E2530] bg-[#161B24] px-3 py-1.5 font-mono text-xs text-[#E6EDF3] hover:border-[#00E5A0]/50"
+            className="h-7 font-mono text-xs"
           >
-            Live Wallet (vines1..KPTg)
-          </button>
-          {connectedWallet && (
-            <button
+            Live Wallet (vines1…KPTg)
+          </Button>
+          {connectedWallet ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={loading}
               onClick={() => {
                 setAddressInput(connectedWallet);
                 inspectPortfolio('address', connectedWallet);
               }}
-              disabled={loading}
-              className="flex items-center gap-1.5 rounded-md border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-3 py-1.5 font-mono text-xs text-[#00E5A0]"
+              className="h-7 text-xs"
             >
-              <Wallet className="h-3.5 w-3.5" />
+              <Wallet data-icon="inline-start" aria-hidden="true" />
               My Wallet
-            </button>
-          )}
+            </Button>
+          ) : null}
         </div>
 
         <form
@@ -140,209 +295,238 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
             e.preventDefault();
             if (addressInput.trim()) inspectPortfolio('address', addressInput.trim());
           }}
-          className="flex flex-1 items-center gap-2 sm:max-w-md"
+          className="flex flex-1 items-center gap-1.5 sm:max-w-md"
         >
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#8B949E]" />
-            <input
-              type="text"
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              aria-label="Solana mainnet wallet address"
+              name="walletAddress"
+              autoComplete="off"
+              spellCheck={false}
               value={addressInput}
               onChange={(e) => setAddressInput(e.target.value)}
-              placeholder="Paste any Solana mainnet address (base58)..."
-              className="w-full rounded-md border border-[#1E2530] bg-[#090B0E] py-1.5 pl-8 pr-3 font-mono text-xs text-[#E6EDF3] placeholder:text-[#8B949E]/70 focus:border-[#00E5A0] focus:outline-none"
+              placeholder="Paste Solana mainnet base58 address…"
+              className="h-7 pl-8 font-mono text-xs"
             />
           </div>
-          <button
+          <Button
             type="submit"
+            size="sm"
             disabled={loading || !addressInput.trim()}
-            className="rounded-md bg-[#00E5A0] px-3 py-1.5 text-xs font-semibold text-[#090B0E] disabled:opacity-50"
+            className="h-7 px-3 text-xs"
           >
-            {loading ? 'Auditing...' : 'Inspect'}
-          </button>
+            {loading ? 'Auditing…' : 'Inspect'}
+          </Button>
         </form>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-[#FF4D6D]/40 bg-[#FF4D6D]/10 px-4 py-3 text-xs text-[#FF4D6D]">
-          {error}
+      {error ? (
+        <div className="border-b border-border p-3">
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         </div>
-      )}
+      ) : null}
 
       {loading && !metrics ? (
-        <div className="rounded-lg border border-[#1E2530] bg-[#11151C] py-12 text-center text-xs text-[#8B949E]">
-          Fetching Solana RPC balances, CoinGecko token prices & 30d historical returns...
+        <div className="flex flex-col gap-3 p-4">
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-44 w-full" />
+          <Skeleton className="h-56 w-full" />
         </div>
       ) : metrics ? (
         <>
-          {/* KPI Strip */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Audited Portfolio Value
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#E6EDF3]">
+          {/* Hairline 5-Metric Telemetry Ribbon */}
+          <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border lg:grid-cols-5 lg:divide-y-0">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <span className="text-xs text-muted-foreground">Audited Portfolio</span>
+              <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
                 {fmtUsd(metrics.totalValueUsd)}
-              </div>
-              <div className="mt-0.5 truncate font-mono text-[11px] text-[#8B949E]">
+              </span>
+              <span translate="no" className="truncate font-mono text-[11px] text-muted-foreground">
                 {data?.address}
-              </div>
+              </span>
             </div>
 
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Instant Exit Haircut
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F5A623]">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <MetricTooltip
+                label="Instant Exit Haircut"
+                formula="Σ V_i × [V_i / (TVL_i/2 + V_i)]"
+                detail="Immediate AMM price-impact loss if every non-stable position were market-sold simultaneously."
+              />
+              <span className="font-mono text-lg font-semibold tabular-nums text-amber-400">
                 -{fmtUsd(metrics.totalExitHaircutUsd)}
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
-                {metrics.totalExitHaircutPct.toFixed(2)}% instant AMM slippage
-              </div>
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {metrics.totalExitHaircutPct.toFixed(2)}% of equity
+              </span>
             </div>
 
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Daily 95% VaR / CVaR
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#FF4D6D]">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <MetricTooltip
+                label="Daily 95% VaR / CVaR"
+                formula="CVaR₉₅ = E[−R_p | −R_p ≥ VaR₉₅]"
+                detail="Historical 30-day portfolio daily Value-at-Risk and Expected Shortfall."
+              />
+              <span className="font-mono text-lg font-semibold tabular-nums text-red-400">
                 -{metrics.var95Pct.toFixed(2)}% / -{metrics.cvar95Pct.toFixed(2)}%
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
-                99% Tail: -{metrics.cvar99Pct.toFixed(2)}%
-              </div>
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                99% Tail -{metrics.cvar99Pct.toFixed(2)}%
+              </span>
             </div>
 
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Portfolio SOL Beta
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#E6EDF3]">
-                {metrics.solBeta.toFixed(2)}x
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <MetricTooltip
+                label="Portfolio SOL Beta"
+                formula="β = Cov(R_p, R_SOL) / Var(R_SOL)"
+                detail="Weighted sensitivity to SOL daily returns over the past 30 days."
+              />
+              <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
+                {metrics.solBeta.toFixed(2)}×
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                 Ann. Vol {metrics.annualizedVolPct.toFixed(1)}%
-              </div>
+              </span>
             </div>
 
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Concentration (HHI)
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#E6EDF3]">
+            <div className="flex flex-col gap-0.5 px-4 py-3">
+              <MetricTooltip
+                label="Concentration (HHI)"
+                formula="HHI = Σ w_i²  (0 = dispersed, 1 = single asset)"
+                detail="Herfindahl-Hirschman Index measuring weight concentration risk."
+              />
+              <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
                 {metrics.hhiConcentration.toFixed(3)}
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8B949E]">
-                {metrics.hhiConcentration > 0.35
-                  ? 'Concentrated exposure'
-                  : 'Well-distributed weights'}
-              </div>
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {metrics.hhiConcentration > 0.35 ? 'Concentrated book' : 'Balanced weights'}
+              </span>
             </div>
           </div>
 
-          {/* Holdings Table */}
-          <div className="overflow-hidden rounded-lg border border-[#1E2530] bg-[#11151C]">
-            <div className="flex items-center justify-between border-b border-[#1E2530] px-4 py-3">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#E6EDF3]">
-                <Activity className="h-3.5 w-3.5 text-[#00E5A0]" />
-                Holdings & Liquidation Depth Analysis
-              </div>
-              <span className="text-[11px] text-[#8B949E]">
-                Priced live via CoinGecko tokens/multi + top pool TVLs
+          {/* TanStack Holdings & Liquidation Depth Table */}
+          <div className="border-b border-border">
+            <div className="flex items-center justify-between border-b border-border/60 bg-background/40 px-4 py-2">
+              <h2 className="text-xs font-medium text-foreground">
+                Holdings &amp; Liquidation Depth
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                Live Solana RPC balances · CoinGecko tokens/multi &amp; 30D history
               </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#1E2530] bg-[#0D1015] text-[11px] uppercase tracking-wider text-[#8B949E]">
-                    <th className="px-4 py-2.5">Asset</th>
-                    <th className="px-4 py-2.5 text-right">Balance</th>
-                    <th className="px-4 py-2.5 text-right">Live Value</th>
-                    <th className="px-4 py-2.5 text-right">Weight</th>
-                    <th className="px-4 py-2.5 text-right">Top Pool TVL</th>
-                    <th className="px-4 py-2.5 text-right">Exit Impact</th>
-                    <th className="px-4 py-2.5 text-right">Exit Haircut</th>
-                    <th className="px-4 py-2.5 text-right">SOL Beta</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1E2530]/70">
-                  {metrics.holdings.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="px-4 py-8 text-center text-[#8B949E]">
-                        No priced SPL or SOL balances found in this address.
-                      </td>
-                    </tr>
+              <Table>
+                <TableHeader>
+                  {table.getHeaderGroups().map((hg) => (
+                    <TableRow key={hg.id} className="hover:bg-transparent">
+                      {hg.headers.map((header) => {
+                        const canSort = header.column.getCanSort();
+                        const sorted = header.column.getIsSorted();
+                        const isRight = header.id !== 'symbol';
+                        return (
+                          <TableHead
+                            key={header.id}
+                            className={cn(
+                              'h-8 px-4 text-[11px] font-medium text-muted-foreground',
+                              isRight && 'text-right'
+                            )}
+                          >
+                            {canSort ? (
+                              <button
+                                type="button"
+                                onClick={header.column.getToggleSortingHandler()}
+                                className={cn(
+                                  'inline-flex items-center gap-1 transition-colors hover:text-foreground',
+                                  isRight && 'justify-end'
+                                )}
+                              >
+                                {flexRender(
+                                  header.column.columnDef.header,
+                                  header.getContext()
+                                )}
+                                {sorted === 'asc' ? (
+                                  <ArrowUp className="size-3" aria-hidden="true" />
+                                ) : sorted === 'desc' ? (
+                                  <ArrowDown className="size-3" aria-hidden="true" />
+                                ) : (
+                                  <ArrowUpDown className="size-3 opacity-50" aria-hidden="true" />
+                                )}
+                              </button>
+                            ) : (
+                              flexRender(
+                                header.column.columnDef.header,
+                                header.getContext()
+                              )
+                            )}
+                          </TableHead>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableHeader>
+                <TableBody>
+                  {table.getRowModel().rows.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={8}
+                        className="py-8 text-center text-xs text-muted-foreground"
+                      >
+                        No priced SPL or SOL balances found for this wallet.
+                      </TableCell>
+                    </TableRow>
                   ) : (
-                    metrics.holdings.map((h) => (
-                      <tr key={h.mint} className="hover:bg-[#161B24]/50">
-                        <td className="px-4 py-2.5">
-                          <div className="font-semibold text-[#E6EDF3]">{h.symbol}</div>
-                          <div className="font-mono text-[10px] text-[#8B949E]">
-                            {h.mint.slice(0, 5)}..{h.mint.slice(-4)}
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#E6EDF3]">
-                          {h.balance.toLocaleString('en-US', {
-                            maximumFractionDigits: h.balance < 10 ? 3 : 0,
-                          })}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#E6EDF3]">
-                          {fmtUsd(h.valueUsd)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#8B949E]">
-                          {h.weightPct.toFixed(1)}%
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#E6EDF3]">
-                          {fmtUsd(h.poolTvlUsd, true)}
-                        </td>
-                        <td
-                          className={`px-4 py-2.5 text-right font-mono tabular-nums ${
-                            h.instantExitImpactPct <= 0.5
-                              ? 'text-[#00E5A0]'
-                              : h.instantExitImpactPct <= 2.5
-                              ? 'text-[#F5A623]'
-                              : 'text-[#FF4D6D]'
-                          }`}
-                        >
-                          {h.instantExitImpactPct.toFixed(2)}%
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#F5A623]">
-                          -{fmtUsd(h.instantExitHaircutUsd)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#E6EDF3]">
-                          {h.solBeta.toFixed(2)}x
-                        </td>
-                      </tr>
+                    table.getRowModel().rows.map((row) => (
+                      <TableRow key={row.id}>
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id} className="px-4 py-2">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
+                      </TableRow>
                     ))
                   )}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </div>
 
-          {/* Correlation Matrix + Interactive Stress Simulator */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* Correlation Heatmap */}
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-4 lg:col-span-7">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#E6EDF3]">
-                  Pairwise Return Correlation Matrix (30D)
-                </div>
-                <span className="text-[11px] text-[#8B949E]">
-                  High &gt;0.75 flags hidden beta overlap
+          {/* Bottom Split: Real 30D Correlation Matrix + Interactive Stress Simulator */}
+          <div className="grid grid-cols-1 divide-y divide-border lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+            <div className="flex flex-col gap-3 p-4 lg:col-span-7">
+              <div className="flex items-center justify-between">
+                <MetricTooltip
+                  label="30-Day Pairwise Return Correlation"
+                  formula="ρ(X,Y) = Cov(R_x, R_y) / (σ_x · σ_y)"
+                  detail="Computed from CoinGecko 30D daily closes. Cells show — when an asset lacks sufficient history."
+                />
+                <span className="text-[11px] text-muted-foreground">
+                  &gt;0.75 flags correlated drawdown overlap
                 </span>
               </div>
+
               {metrics.correlation.symbols.length <= 1 ? (
-                <div className="py-8 text-center text-xs text-[#8B949E]">
-                  At least 2 assets with price history needed for correlation matrix.
+                <div className="py-8 text-center text-xs text-muted-foreground">
+                  At least 2 assets with return history are needed to compute correlation.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full border-separate border-spacing-1 text-center font-mono text-xs tabular-nums">
                     <thead>
                       <tr>
-                        <th className="p-1.5 text-left text-[11px] text-[#8B949E]">Asset</th>
+                        <th className="p-1.5 text-left text-[11px] font-medium text-muted-foreground">
+                          Asset
+                        </th>
                         {metrics.correlation.symbols.map((sym) => (
-                          <th key={sym} className="p-1.5 text-[11px] text-[#8B949E]">
+                          <th
+                            key={sym}
+                            translate="no"
+                            className="p-1.5 text-[11px] font-medium text-muted-foreground"
+                          >
                             {sym}
                           </th>
                         ))}
@@ -351,15 +535,21 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                     <tbody>
                       {metrics.correlation.symbols.map((rowSym, i) => (
                         <tr key={rowSym}>
-                          <td className="p-1.5 text-left text-[11px] font-semibold text-[#E6EDF3]">
+                          <td
+                            translate="no"
+                            className="p-1.5 text-left text-[11px] font-medium text-foreground"
+                          >
                             {rowSym}
                           </td>
                           {metrics.correlation.matrix[i].map((val, j) => (
                             <td
                               key={`${rowSym}-${j}`}
-                              className={`rounded p-2 font-medium ${corrColor(val, i === j)}`}
+                              className={cn(
+                                'rounded px-2 py-2 font-medium',
+                                corrCellClass(val, i === j)
+                              )}
                             >
-                              {val.toFixed(2)}
+                              {val === null ? '—' : val.toFixed(2)}
                             </td>
                           ))}
                         </tr>
@@ -370,13 +560,11 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               )}
             </div>
 
-            {/* Stress-Test Simulator */}
-            <div className="space-y-4 rounded-lg border border-[#1E2530] bg-[#11151C] p-4 lg:col-span-5">
-              <div className="flex items-center justify-between border-b border-[#1E2530] pb-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#E6EDF3]">
-                  <Flame className="h-3.5 w-3.5 text-[#FF4D6D]" />
-                  Tail Stress-Test Simulator
-                </div>
+            <div className="flex flex-col gap-4 p-4 lg:col-span-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-medium text-foreground">
+                  Joint Drawdown &amp; Liquidity Crunch Stress Test
+                </h2>
               </div>
 
               <div className="flex flex-wrap gap-1.5">
@@ -384,85 +572,98 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                   { label: 'Pullback (-20% / 25%)', sol: -20, tvl: 25 },
                   { label: 'Flash Crash (-40% / 50%)', sol: -40, tvl: 50 },
                   { label: 'Black Swan (-60% / 75%)', sol: -60, tvl: 75 },
-                ].map((p) => (
-                  <button
-                    key={p.label}
+                ].map((preset) => (
+                  <Button
+                    key={preset.label}
+                    type="button"
+                    variant={
+                      solShockPct === preset.sol && liquidityCrunchPct === preset.tvl
+                        ? 'secondary'
+                        : 'outline'
+                    }
+                    size="sm"
+                    className="h-7 px-2 text-[11px]"
                     onClick={() => {
-                      setSolShockPct(p.sol);
-                      setLiquidityCrunchPct(p.tvl);
+                      setSolShockPct(preset.sol);
+                      setLiquidityCrunchPct(preset.tvl);
                     }}
-                    className="rounded border border-[#1E2530] bg-[#090B0E] px-2 py-1 text-[11px] text-[#8B949E] hover:border-[#FF4D6D]/50 hover:text-[#E6EDF3]"
                   >
-                    {p.label}
-                  </button>
+                    {preset.label}
+                  </Button>
                 ))}
               </div>
 
-              <div className="space-y-3 text-xs">
-                <label className="block space-y-1">
-                  <div className="flex justify-between text-[#8B949E]">
-                    <span>SOL Drawdown Shock</span>
-                    <span className="font-mono text-[#FF4D6D]">{solShockPct}%</span>
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <Label htmlFor="sol-shock" className="text-xs text-muted-foreground">
+                      SOL Drawdown Shock
+                    </Label>
+                    <span className="font-mono tabular-nums text-red-400">
+                      {solShockPct}%
+                    </span>
                   </div>
-                  <input
-                    type="range"
+                  <Slider
+                    id="sol-shock"
+                    aria-label="SOL drawdown shock percentage"
                     min={-70}
                     max={0}
                     step={5}
-                    value={solShockPct}
-                    onChange={(e) => setSolShockPct(Number(e.target.value))}
-                    className="w-full accent-[#FF4D6D]"
+                    value={[solShockPct]}
+                    onValueChange={(v) => setSolShockPct(v[0])}
                   />
-                </label>
+                </div>
 
-                <label className="block space-y-1">
-                  <div className="flex justify-between text-[#8B949E]">
-                    <span>DEX Pool TVL Withdrawal Crunch</span>
-                    <span className="font-mono text-[#F5A623]">{liquidityCrunchPct}%</span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <Label htmlFor="tvl-crunch" className="text-xs text-muted-foreground">
+                      DEX Pool TVL Withdrawal Crunch
+                    </Label>
+                    <span className="font-mono tabular-nums text-amber-400">
+                      {liquidityCrunchPct}%
+                    </span>
                   </div>
-                  <input
-                    type="range"
+                  <Slider
+                    id="tvl-crunch"
+                    aria-label="DEX pool liquidity withdrawal percentage"
                     min={0}
                     max={85}
                     step={5}
-                    value={liquidityCrunchPct}
-                    onChange={(e) => setLiquidityCrunchPct(Number(e.target.value))}
-                    className="w-full accent-[#F5A623]"
+                    value={[liquidityCrunchPct]}
+                    onValueChange={(v) => setLiquidityCrunchPct(v[0])}
                   />
-                </label>
+                </div>
               </div>
 
-              {stress && (
-                <div className="space-y-2 rounded-md border border-[#FF4D6D]/30 bg-[#090B0E] p-3 text-xs">
+              {stress ? (
+                <div className="flex flex-col gap-2 rounded-md border border-border bg-background/60 p-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#8B949E]">Mark-to-Market Beta Loss</span>
-                    <span className="font-mono text-[#FF4D6D]">
+                    <span className="text-muted-foreground">Beta-Adjusted Market Loss</span>
+                    <span className="font-mono tabular-nums text-red-400">
                       -{fmtUsd(stress.projectedMarketLossUsd)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#8B949E]">Stressed Exit Slippage Haircut</span>
-                    <span className="font-mono text-[#F5A623]">
+                    <span className="text-muted-foreground">Stressed Exit Slippage</span>
+                    <span className="font-mono tabular-nums text-amber-400">
                       -{fmtUsd(stress.projectedLiquidationHaircutUsd)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-t border-[#1E2530] pt-2 font-semibold">
-                    <span className="flex items-center gap-1.5 text-[#E6EDF3]">
-                      <AlertOctagon className="h-3.5 w-3.5 text-[#FF4D6D]" />
-                      Total Combined Stress Loss
-                    </span>
-                    <span className="font-mono text-[#FF4D6D]">
-                      -{fmtUsd(stress.totalStressLossUsd)} (-{stress.totalStressLossPct.toFixed(1)}%)
+                  <div className="flex items-center justify-between border-t border-border pt-2 font-medium">
+                    <span className="text-foreground">Combined Tail Loss</span>
+                    <span className="font-mono tabular-nums text-red-400">
+                      -{fmtUsd(stress.totalStressLossUsd)} (-
+                      {stress.totalStressLossPct.toFixed(1)}%)
                     </span>
                   </div>
-                  <div className="flex justify-between text-[11px] text-[#8B949E]">
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                     <span>Net Stressed Liquidation Value</span>
-                    <span className="font-mono text-[#E6EDF3]">
+                    <span className="font-mono tabular-nums text-foreground">
                       {fmtUsd(stress.stressedValueUsd)}
                     </span>
                   </div>
                 </div>
-              )}
+              ) : null}
             </div>
           </div>
         </>

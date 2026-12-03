@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import ClmmBacktesterTab from '@/components/ClmmBacktesterTab';
+import CommandPalette from '@/components/CommandPalette';
 import Footer from '@/components/Footer';
 import PositionSizerTab from '@/components/PositionSizerTab';
 import ScannerTab, { PoolFeedMode } from '@/components/ScannerTab';
 import TopBar, { TabKey } from '@/components/TopBar';
 import WalletRiskTab from '@/components/WalletRiskTab';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ScoredPool } from '@/lib/coingecko';
 import { useSolanaWallet } from '@/lib/solanaWallet';
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('scanner');
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const [solPriceUsd, setSolPriceUsd] = useState(0);
   const [solChange24hPct, setSolChange24hPct] = useState(0);
@@ -104,37 +107,53 @@ export default function HomePage() {
     const res = await wallet.connect();
     if (!res.ok) {
       setWalletNotice(
-        `${res.reason} — you can still inspect any mainnet wallet or attest on Devnet with the built-in signer.`
+        `${res.reason}. You can still inspect any mainnet address or attest on Devnet using the built-in signer.`
       );
       setTimeout(() => setWalletNotice(null), 5000);
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#090B0E] text-[#E6EDF3]">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        onOpenCommand={() => setCommandOpen(true)}
         solPriceUsd={solPriceUsd}
         solChange24hPct={solChange24hPct}
         apiTier={apiTier}
         walletAddress={wallet.address}
-        hasWalletProvider={wallet.hasProvider}
         connecting={wallet.connecting}
         onConnectWallet={handleConnectWallet}
         onDisconnectWallet={wallet.disconnect}
       />
 
-      {walletNotice && (
-        <div className="mx-auto mt-3 w-full max-w-[1440px] px-4 sm:px-6">
-          <div className="rounded-md border border-[#F5A623]/40 bg-[#F5A623]/10 px-3 py-2 text-xs text-[#F5A623]">
-            {walletNotice}
-          </div>
-        </div>
-      )}
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        pools={pools}
+        onSelectPool={(pool, targetTab) => {
+          setSelectedPoolAddress(pool.address);
+          if (targetTab) setActiveTab(targetTab);
+        }}
+        onSwitchTab={setActiveTab}
+      />
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6">
-        {activeTab === 'scanner' && (
+      {walletNotice ? (
+        <div
+          aria-live="polite"
+          className="mx-auto mt-3 w-full max-w-[1600px] px-4"
+        >
+          <Alert>
+            <AlertDescription className="text-xs text-amber-300">
+              {walletNotice}
+            </AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
+
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-4">
+        {activeTab === 'scanner' ? (
           <ScannerTab
             pools={pools}
             loading={poolsLoading}
@@ -158,9 +177,9 @@ export default function HomePage() {
               setActiveTab('clmm');
             }}
           />
-        )}
+        ) : null}
 
-        {activeTab === 'sizer' && (
+        {activeTab === 'sizer' ? (
           <PositionSizerTab
             pools={pools}
             selectedPool={selectedPool}
@@ -169,19 +188,19 @@ export default function HomePage() {
             onSelectPool={(p) => setSelectedPoolAddress(p.address)}
             onSignDevnetMemo={wallet.signDevnetMemo}
           />
-        )}
+        ) : null}
 
-        {activeTab === 'clmm' && (
+        {activeTab === 'clmm' ? (
           <ClmmBacktesterTab
             pools={pools}
             selectedPool={selectedPool}
             onSelectPool={(p) => setSelectedPoolAddress(p.address)}
           />
-        )}
+        ) : null}
 
-        {activeTab === 'wallet' && (
+        {activeTab === 'wallet' ? (
           <WalletRiskTab connectedWallet={wallet.address} />
-        )}
+        ) : null}
       </main>
 
       <Footer />
