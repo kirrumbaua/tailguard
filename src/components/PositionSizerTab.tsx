@@ -30,7 +30,10 @@ import {
 } from '@/components/ui/table';
 import { ScoredPool } from '@/lib/coingecko';
 import { fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
-import { computePositionSizing } from '@/lib/quant/risk';
+import {
+  computeConstantProductImpact,
+  computePositionSizing,
+} from '@/lib/quant/risk';
 import { OhlcvCandle } from '@/lib/quant/types';
 import { cn } from '@/lib/utils';
 
@@ -51,12 +54,23 @@ interface PaperTrade {
   exitPriceUsd?: number;
 }
 
-interface JupiterQuoteState {
+interface SwapPreviewState {
   loading: boolean;
   error: string | null;
-  priceImpactPct?: number;
-  routeLabels?: string[];
-  outAmount?: string;
+  data?: {
+    quoted: boolean;
+    txBuilt: boolean;
+    priceImpactPct: number;
+    routeLabels: string[];
+    outAmount?: string;
+    txBytes?: number;
+    computeUnitLimit?: number | null;
+    prioritizationFeeLamports?: number | null;
+    simulationSlot?: number | null;
+    transactionVersion?: string | number;
+    simulationError?: unknown;
+    simulatedFor?: string;
+  };
 }
 
 interface AttestState {
@@ -77,6 +91,7 @@ interface PositionSizerTabProps {
   selectedPool: ScoredPool | null;
   solPriceUsd: number;
   walletAddress: string | null;
+  theme: 'light' | 'dark';
   onSelectPool: (pool: ScoredPool) => void;
   onSignDevnetMemo: (
     memoPayload: string
@@ -88,6 +103,7 @@ export default function PositionSizerTab({
   selectedPool,
   solPriceUsd,
   walletAddress,
+  theme,
   onSelectPool,
   onSignDevnetMemo,
 }: PositionSizerTabProps) {
@@ -98,6 +114,7 @@ export default function PositionSizerTab({
   const [stopLossPct, setStopLossPct] = useState(12.0);
   const [maxImpactPct, setMaxImpactPct] = useState(1.5);
   const [dexFeePct, setDexFeePct] = useState('0.25');
+  const [customOrderUsd, setCustomOrderUsd] = useState<number | null>(null);
 
   const [candles, setCandles] = useState<OhlcvCandle[]>([]);
   const [realizedAtrPct, setRealizedAtrPct] = useState<number | null>(null);
@@ -105,7 +122,7 @@ export default function PositionSizerTab({
   const [loadedOhlcvAddr, setLoadedOhlcvAddr] = useState('');
   const ohlcvLoading = Boolean(pool && loadedOhlcvAddr !== pool.address);
 
-  const [jupState, setJupState] = useState<JupiterQuoteState>({
+  const [swapState, setSwapState] = useState<SwapPreviewState>({
     loading: false,
     error: null,
   });
@@ -167,62 +184,70 @@ export default function PositionSizerTab({
     });
   }, [pool, equityUsd, riskPct, stopLossPct, maxImpactPct, dexFeePct, annualizedVolPct]);
 
+  const activeOrderUsd =
+    customOrderUsd !== null ? customOrderUsd : sizing?.recommendedUsd ?? 0;
+  const gateBlocked = Boolean(
+    sizing && activeOrderUsd > sizing.recommendedUsd * 1.01
+  );
+  const customImpactPct = pool
+    ? computeConstantProductImpact(activeOrderUsd, pool.reserveUsd) * 100
+    : 0;
+
   const priceLines = useMemo<ChartPriceLine[]>(() => {
     if (!pool || pool.priceUsd <= 0) return [];
     const stopPrice = pool.priceUsd * (1 - stopLossPct / 100);
     return [
       {
         price: pool.priceUsd,
-        color: '#a1a1aa',
+        color: theme === 'dark' ? '#a8a29e' : '#5c5852',
         title: 'Spot',
         style: 'solid',
       },
       {
         price: stopPrice,
-        color: '#ef4444',
+        color: theme === 'dark' ? '#f05246' : '#c92a1d',
         title: `Stop (-${stopLossPct.toFixed(1)}%)`,
         style: 'dashed',
       },
     ];
-  }, [pool, stopLossPct]);
+  }, [pool, stopLossPct, theme]);
 
-  async function verifyJupiterRoute() {
+  async function buildAndSimulateSwap() {
     if (!pool || !sizing) return;
     const targetMint =
       pool.baseMint && pool.baseMint !== SOL_MINT ? pool.baseMint : pool.quoteMint;
     if (!targetMint || targetMint === SOL_MINT) {
-      setJupState({
+      setSwapState({
         loading: false,
-        error: 'Select a non-SOL pair to verify SOL → token Jupiter routing.',
+        error: 'Select a non-SOL pair to build and simulate a SOL → token Jupiter swap.',
       });
       return;
     }
 
-    const solRef = solPriceUsd > 0 ? solPriceUsd : 66;
-    const lamports = Math.max(
-      1_000_000,
-      Math.round((Math.max(10, sizing.recommendedUsd) / solRef) * 1e9)
-    );
-    setJupState({ loading: true, error: null });
+    const solRef = solPriceUsd > 0 ? solPriceUsd : 68;
+    const safeClip = Math.max(10, Math.min(activeOrderUsd, sizing.recommendedUsd));
+    const lamports = Math.max(1_000_000, Math.round((safeClip / solRef) * 1e9));
+
+    setSwapState({ loading: true, error: null });
     try {
-      const res = await fetch(
-        `/api/jupiter/quote?inputMint=${SOL_MINT}&outputMint=${encodeURIComponent(
-          targetMint
-        )}&amount=${lamports}&slippageBps=${Math.round(maxImpactPct * 100)}`
-      );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Jupiter quote failed');
-      setJupState({
-        loading: false,
-        error: null,
-        priceImpactPct: data.priceImpactPct,
-        routeLabels: data.routeLabels,
-        outAmount: data.outAmount,
+      const res = await fetch('/api/jupiter/swap-preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inputMint: SOL_MINT,
+          outputMint: targetMint,
+          amountLamports: lamports,
+          slippageBps: Math.round(maxImpactPct * 100),
+          userPublicKey: walletAddress || undefined,
+        }),
       });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Swap simulation failed');
+      setSwapState({ loading: false, error: null, data: json });
     } catch (err) {
-      setJupState({
+      setSwapState({
         loading: false,
-        error: err instanceof Error ? err.message : 'Jupiter quote unavailable',
+        error: err instanceof Error ? err.message : 'Jupiter swap preview unavailable',
       });
     }
   }
@@ -258,7 +283,7 @@ export default function PositionSizerTab({
           return;
         }
       } catch {
-        // Fallback to ephemeral Devnet signer
+        // Fallback cleanly to Devnet signer
       }
     }
 
@@ -295,7 +320,7 @@ export default function PositionSizerTab({
       poolName: pool.name,
       baseSymbol: pool.baseSymbol,
       entryPriceUsd: pool.priceUsd,
-      sizeUsd: sizing.recommendedUsd,
+      sizeUsd: Math.min(activeOrderUsd, sizing.recommendedUsd),
       stopLossPct,
       bindingConstraint: sizing.bindingConstraint,
       status: 'OPEN',
@@ -334,7 +359,7 @@ export default function PositionSizerTab({
   return (
     <div className="flex flex-col border border-border bg-card">
       <div className="grid grid-cols-1 divide-y divide-border lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-        {/* Left Parameter Rail */}
+        {/* Left Control Rail */}
         <div className="flex flex-col gap-5 p-4 lg:col-span-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="sizer-pool-select" className="text-xs text-muted-foreground">
@@ -346,11 +371,12 @@ export default function PositionSizerTab({
                 const next = pools.find((p) => p.address === addr);
                 if (next) {
                   onSelectPool(next);
-                  setJupState({ loading: false, error: null });
+                  setCustomOrderUsd(null);
+                  setSwapState({ loading: false, error: null });
                 }
               }}
             >
-              <SelectTrigger id="sizer-pool-select" className="h-8 text-xs">
+              <SelectTrigger id="sizer-pool-select" className="h-8 bg-background text-xs">
                 <SelectValue placeholder="Choose Solana pool" />
               </SelectTrigger>
               <SelectContent>
@@ -373,7 +399,9 @@ export default function PositionSizerTab({
                   quoteImageUrl={pool.quoteImageUrl}
                 />
                 <div className="font-mono text-xs tabular-nums">
-                  <span className="text-foreground">{fmtPrice(pool.priceUsd)}</span>
+                  <span className="font-medium text-foreground">
+                    {fmtPrice(pool.priceUsd)}
+                  </span>
                   <span className="ml-2 text-muted-foreground">
                     TVL {fmtUsd(pool.reserveUsd, true)}
                   </span>
@@ -381,11 +409,74 @@ export default function PositionSizerTab({
               </div>
               <Badge
                 variant="outline"
-                className={cn('rounded px-1.5 py-0 font-mono text-[10px]', gm.badgeClass)}
+                className={cn(
+                  'rounded-sm px-1.5 py-0 font-mono text-[10px]',
+                  gm.badgeClass
+                )}
               >
                 {pool.risk.score}/100
               </Badge>
             </div>
+          </div>
+
+          <Separator />
+
+          {/* Pre-Trade Risk Gate Input */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="intended-order" className="text-xs font-medium text-foreground">
+                Intended Order Size (Risk Gate Test)
+              </Label>
+              <button
+                type="button"
+                onClick={() => setCustomOrderUsd(5_000)}
+                className="font-mono text-[10px] text-signal-vermilion underline underline-offset-2"
+              >
+                Test $5K clip
+              </button>
+            </div>
+            <Input
+              id="intended-order"
+              name="intendedOrderUsd"
+              type="number"
+              inputMode="decimal"
+              min={10}
+              step={100}
+              value={Math.round(activeOrderUsd)}
+              onChange={(e) => setCustomOrderUsd(Math.max(10, Number(e.target.value) || 0))}
+              className="h-8 bg-background font-mono text-xs tabular-nums"
+            />
+            {gateBlocked ? (
+              <div className="flex flex-col gap-2 rounded-sm border border-signal-neg/40 bg-signal-neg/10 p-2.5 text-xs">
+                <div className="font-medium text-signal-neg">
+                  Risk Gate Blocked: Exceeds safe cap by +
+                  {fmtUsd(activeOrderUsd - sizing.recommendedUsd)}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Modeled single-pool impact jumps from{' '}
+                  <span className="font-mono text-foreground">
+                    {sizing.entryImpactPct.toFixed(2)}%
+                  </span>{' '}
+                  to{' '}
+                  <span className="font-mono text-signal-neg">
+                    {customImpactPct.toFixed(2)}%
+                  </span>
+                  .
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => setCustomOrderUsd(null)}
+                >
+                  Clamp to Safe Cap ({fmtUsd(sizing.recommendedUsd)})
+                </Button>
+              </div>
+            ) : (
+              <div className="rounded-sm border border-signal-pos/30 bg-signal-pos/10 px-2.5 py-1.5 font-mono text-[11px] text-signal-pos">
+                RISK GATE PASSED · Within {sizing.bindingConstraint.replace('_', ' ')} limit
+              </div>
+            )}
           </div>
 
           <Separator />
@@ -409,7 +500,7 @@ export default function PositionSizerTab({
                 step={500}
                 value={equityUsd}
                 onChange={(e) => setEquityUsd(Math.max(100, Number(e.target.value) || 0))}
-                className="h-8 font-mono text-xs tabular-nums"
+                className="h-8 bg-background font-mono text-xs tabular-nums"
               />
             </div>
 
@@ -496,7 +587,7 @@ export default function PositionSizerTab({
                 Assumed DEX Fee Tier
               </Label>
               <Select value={dexFeePct} onValueChange={setDexFeePct}>
-                <SelectTrigger id="fee-tier-select" className="h-8 font-mono text-xs">
+                <SelectTrigger id="fee-tier-select" className="h-8 bg-background font-mono text-xs">
                   <SelectValue placeholder="Fee tier" />
                 </SelectTrigger>
                 <SelectContent>
@@ -523,19 +614,18 @@ export default function PositionSizerTab({
 
         {/* Right Execution Workbench */}
         <div className="flex flex-col lg:col-span-8">
-          {/* Sizing Output Header */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5">
             <div className="flex flex-col gap-0.5">
               <MetricTooltip
-                label="Recommended Safe Order Size"
+                label="TailGuard Safe Position Cap"
                 formula="Size = min(RiskBudget, VolCap, LiquidityCap)"
-                detail="Enforces the tightest constraint across account risk, realized volatility, and pool depth."
+                detail="Hard pre-trade ceiling enforced across account risk, realized volatility, and pool depth."
               />
               <div className="flex flex-wrap items-baseline gap-2.5">
-                <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+                <span className="font-serif text-3xl leading-none tabular-nums text-foreground">
                   {fmtUsd(sizing.recommendedUsd)}
                 </span>
-                <Badge variant="secondary" className="rounded font-mono text-[11px]">
+                <Badge variant="secondary" className="rounded-sm font-mono text-[11px]">
                   Binding: {sizing.bindingConstraint.replace('_', ' ')}
                 </Badge>
               </div>
@@ -543,7 +633,7 @@ export default function PositionSizerTab({
 
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" size="sm" onClick={handleLogPaperTrade}>
-                Log Paper Trade
+                Log Risk-Capped Paper Trade
               </Button>
               <Button
                 type="button"
@@ -557,7 +647,7 @@ export default function PositionSizerTab({
             </div>
           </div>
 
-          {/* 3-Constraint Binding Matrix (Hairline Divided Cells) */}
+          {/* 3-Constraint Binding Matrix */}
           <div className="grid grid-cols-1 divide-y divide-border border-b border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {[
               {
@@ -585,13 +675,13 @@ export default function PositionSizerTab({
                   key={c.key}
                   className={cn(
                     'flex flex-col gap-0.5 px-4 py-3',
-                    isBinding && 'bg-accent/60'
+                    isBinding && 'bg-secondary/75'
                   )}
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">{c.title}</span>
                     {isBinding ? (
-                      <span className="font-mono text-[10px] font-medium text-foreground">
+                      <span className="font-mono text-[10px] font-semibold text-signal-vermilion">
                         ACTIVE CAP
                       </span>
                     ) : null}
@@ -605,26 +695,26 @@ export default function PositionSizerTab({
             })}
           </div>
 
-          {/* TradingView Candlestick Chart with Live Entry & Stop-Loss Price Lines */}
+          {/* Live TradingView Candlestick Structure with Stop-Loss Line */}
           <div className="border-b border-border">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-background/40 px-4 py-1.5 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-4 py-1.5 text-[11px] text-muted-foreground">
               <span>7D Hourly Structure with Plotted Stop-Loss Level</span>
               <div className="flex items-center gap-4 font-mono tabular-nums">
                 <span>
-                  Single-Pool Stress:{' '}
+                  Single-Pool Bound:{' '}
                   <strong className="font-medium text-foreground">
                     {sizing.entryImpactPct.toFixed(2)}%
                   </strong>
                 </span>
                 <span>
                   Stressed Exit:{' '}
-                  <strong className="font-medium text-amber-400">
+                  <strong className="font-medium text-signal-warn">
                     {sizing.exitImpactPct.toFixed(2)}%
                   </strong>
                 </span>
                 <span>
                   Max Stop Loss:{' '}
-                  <strong className="font-medium text-red-400">
+                  <strong className="font-medium text-signal-neg">
                     {fmtUsd(sizing.maxLossAtStopWithSlippageUsd)}
                   </strong>
                 </span>
@@ -634,52 +724,74 @@ export default function PositionSizerTab({
               candles={candles}
               loading={ohlcvLoading}
               height={230}
+              theme={theme}
               priceLines={priceLines}
             />
           </div>
 
-          {/* Honest Comparison: Live Jupiter Aggregated Route vs Single-Pool Tail Stress + Devnet Attestation */}
+          {/* Real Jupiter Mainnet Swap Tx Builder & VM Simulation + Solana Devnet Attestation */}
           <div className="grid grid-cols-1 divide-y divide-border border-b border-border md:grid-cols-2 md:divide-x md:divide-y-0">
             <div className="flex flex-col justify-between gap-3 p-4">
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-medium text-foreground">
-                    Jupiter Mainnet Route vs Tail Bound
+                  <h3 className="text-xs font-semibold text-foreground">
+                    Jupiter Mainnet Swap Builder &amp; VM Simulation
                   </h3>
                   <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                    Clip: {fmtUsd(Math.max(10, sizing.recommendedUsd))}
+                    Clip: {fmtUsd(Math.max(10, Math.min(activeOrderUsd, sizing.recommendedUsd)))}
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Compares live aggregated Solana DEX routing against the conservative
-                  single-pool constant-product bound ({sizing.entryImpactPct.toFixed(2)}%).
+                  Builds a real Solana VersionedTransaction (`v0`) for your risk-capped size and
+                  compares live aggregated impact against our single-pool tail bound.
                 </p>
 
-                {jupState.routeLabels ? (
-                  <div className="mt-1 grid grid-cols-2 gap-2 rounded-md border border-border bg-background/60 p-2.5 text-xs">
+                {swapState.data ? (
+                  <div className="mt-1 grid grid-cols-2 gap-2 rounded-sm border border-border bg-background/70 p-2.5 font-mono text-xs tabular-nums">
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="font-sans text-[10px] text-muted-foreground">
                         Live Jupiter Impact
                       </span>
-                      <span className="font-mono font-semibold tabular-nums text-emerald-400">
-                        {(jupState.priceImpactPct || 0).toFixed(3)}%
+                      <span className="font-semibold text-signal-pos">
+                        {swapState.data.priceImpactPct.toFixed(3)}%
                       </span>
                     </div>
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-[11px] text-muted-foreground">
-                        Active DEX Venues
+                      <span className="font-sans text-[10px] text-muted-foreground">
+                        DEX Route
                       </span>
-                      <span className="truncate font-mono text-foreground">
-                        {jupState.routeLabels.slice(0, 3).join(' → ') || 'Direct'}
+                      <span className="truncate text-foreground">
+                        {swapState.data.routeLabels.slice(0, 2).join(' → ') || 'Direct'}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="font-sans text-[10px] text-muted-foreground">
+                        Solana Tx / CU Limit
+                      </span>
+                      <span className="text-foreground">
+                        {swapState.data.txBytes ? `${swapState.data.txBytes}B` : 'Quoted'} ·{' '}
+                        {swapState.data.computeUnitLimit
+                          ? `${(swapState.data.computeUnitLimit / 1000).toFixed(0)}k CU`
+                          : 'v0'}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="font-sans text-[10px] text-muted-foreground">
+                        Sim Slot / Priority Fee
+                      </span>
+                      <span className="text-foreground">
+                        {swapState.data.simulationSlot
+                          ? `#${swapState.data.simulationSlot.toLocaleString()}`
+                          : 'Ready'}
                       </span>
                     </div>
                   </div>
                 ) : null}
 
-                {jupState.error ? (
+                {swapState.error ? (
                   <Alert>
-                    <AlertDescription className="text-xs text-amber-300">
-                      {jupState.error}
+                    <AlertDescription className="text-xs text-signal-warn">
+                      {swapState.error}
                     </AlertDescription>
                   </Alert>
                 ) : null}
@@ -689,22 +801,24 @@ export default function PositionSizerTab({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={jupState.loading}
-                onClick={verifyJupiterRoute}
+                disabled={swapState.loading}
+                onClick={buildAndSimulateSwap}
                 className="w-full"
               >
-                {jupState.loading ? 'Querying Jupiter Mainnet…' : 'Verify Live Jupiter Route'}
+                {swapState.loading
+                  ? 'Building & Simulating Solana Swap…'
+                  : 'Build & Simulate Solana Swap Tx'}
               </Button>
             </div>
 
             <div className="flex flex-col justify-between gap-3 p-4">
               <div className="flex flex-col gap-1.5">
-                <h3 className="text-xs font-medium text-foreground">
+                <h3 className="text-xs font-semibold text-foreground">
                   Solana Devnet Risk-Plan Receipt
                 </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Commits your position size, slippage cap, and TailRisk score to the Solana
-                  Memo program on Devnet for verifiable discipline tracking.
+                  Commits your pool address, safe size cap, and TailRisk score to Solana’s
+                  Memo program on Devnet for verifiable execution discipline.
                 </p>
 
                 {attestState.error ? (
@@ -713,8 +827,10 @@ export default function PositionSizerTab({
                   </Alert>
                 ) : attestState.result ? (
                   attestState.result.attestedOnChain && attestState.result.explorerUrl ? (
-                    <div className="flex items-center justify-between rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs">
-                      <span className="text-emerald-400">Devnet Memo Confirmed</span>
+                    <div className="flex items-center justify-between rounded-sm border border-signal-pos/35 bg-signal-pos/10 px-3 py-2 text-xs">
+                      <span className="font-medium text-signal-pos">
+                        Devnet Memo Confirmed
+                      </span>
                       <a
                         href={attestState.result.explorerUrl}
                         target="_blank"
@@ -726,8 +842,8 @@ export default function PositionSizerTab({
                       </a>
                     </div>
                   ) : (
-                    <div className="flex flex-col gap-1.5 rounded-md border border-border bg-background/60 p-2.5 text-xs">
-                      <span className="text-amber-300">
+                    <div className="flex flex-col gap-1.5 rounded-sm border border-border bg-background/70 p-2.5 text-xs">
+                      <span className="text-signal-warn">
                         {attestState.result.reason} — connect Phantom on Devnet to sign directly:
                       </span>
                       <pre className="overflow-x-auto font-mono text-[10px] text-muted-foreground">
@@ -736,8 +852,8 @@ export default function PositionSizerTab({
                     </div>
                   )
                 ) : (
-                  <div className="rounded-md border border-dashed border-border px-3 py-2 font-mono text-[11px] text-muted-foreground">
-                    Program: MemoSq4g…DLGmfcHr (Devnet)
+                  <div className="rounded-sm border border-dashed border-border px-3 py-2 font-mono text-[11px] text-muted-foreground">
+                    Program: MemoSq4g…DLGmfcHr (Solana Devnet)
                   </div>
                 )}
               </div>
@@ -746,8 +862,8 @@ export default function PositionSizerTab({
 
           {/* Paper Execution Ledger */}
           <div className="flex flex-col">
-            <div className="flex items-center justify-between border-b border-border bg-background/40 px-4 py-2">
-              <h3 className="text-xs font-medium text-foreground">
+            <div className="flex items-center justify-between border-b border-border bg-muted/30 px-4 py-2">
+              <h3 className="text-xs font-semibold text-foreground">
                 Paper Execution Ledger ({paperTrades.length})
               </h3>
               <span className="text-[11px] text-muted-foreground">
@@ -757,8 +873,8 @@ export default function PositionSizerTab({
 
             {paperTrades.length === 0 ? (
               <div className="px-4 py-6 text-center text-xs text-muted-foreground">
-                No paper trades logged yet. Use &ldquo;Log Paper Trade&rdquo; above to record an
-                entry constrained by liquidity and volatility caps.
+                No paper trades logged yet. Click &ldquo;Log Risk-Capped Paper Trade&rdquo; above
+                to track live PnL under TailGuard’s binding constraints.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -806,7 +922,7 @@ export default function PositionSizerTab({
                           <TableCell
                             className={cn(
                               'px-3 py-2 text-right font-mono text-xs tabular-nums',
-                              pnlUsd >= 0 ? 'text-emerald-400' : 'text-red-400'
+                              pnlUsd >= 0 ? 'text-signal-pos' : 'text-signal-neg'
                             )}
                           >
                             {pnlUsd >= 0 ? '+' : ''}
@@ -837,7 +953,7 @@ export default function PositionSizerTab({
                                 variant="ghost"
                                 size="sm"
                                 aria-label={`Delete ${t.poolName} paper trade`}
-                                className="size-6 p-0 text-muted-foreground hover:text-red-400"
+                                className="size-6 p-0 text-muted-foreground hover:text-signal-neg"
                                 onClick={() => deletePaperTrade(t.id)}
                               >
                                 <Trash2 className="size-3.5" aria-hidden="true" />

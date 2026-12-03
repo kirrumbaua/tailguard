@@ -4,44 +4,76 @@
 
 @custom-variant dark (&:is(.dark *));
 
-:root,
+:root {
+  color-scheme: light;
+  --background: #f4f1ea;
+  --foreground: #141311;
+  --card: #faf8f4;
+  --card-foreground: #141311;
+  --popover: #ffffff;
+  --popover-foreground: #141311;
+  --primary: #141311;
+  --primary-foreground: #faf8f4;
+  --secondary: #eae5da;
+  --secondary-foreground: #141311;
+  --muted: #efece4;
+  --muted-foreground: #5c5852;
+  --accent: #e8e2d5;
+  --accent-foreground: #141311;
+  --destructive: #c92a1d;
+  --border: #d8d2c5;
+  --input: #cbc4b5;
+  --ring: #141311;
+  --radius: 0.1875rem;
+  --signal-pos: #0b6e47;
+  --signal-neg: #c92a1d;
+  --signal-warn: #9a5508;
+  --signal-vermilion: #d9381e;
+  --chart-1: #0b6e47;
+  --chart-2: #5c5852;
+  --chart-3: #9a5508;
+  --chart-4: #c92a1d;
+  --chart-5: #141311;
+}
+
 .dark {
   color-scheme: dark;
-  --background: #09090b;
-  --foreground: #f4f4f5;
-  --card: #101012;
-  --card-foreground: #f4f4f5;
-  --popover: #141417;
-  --popover-foreground: #f4f4f5;
-  --primary: #fafafa;
-  --primary-foreground: #09090b;
-  --secondary: #18181b;
-  --secondary-foreground: #e4e4e7;
-  --muted: #18181b;
-  --muted-foreground: #8c8c96;
-  --accent: #1d1d22;
-  --accent-foreground: #f4f4f5;
-  --destructive: #ef4444;
-  --border: #232329;
-  --input: #27272e;
-  --ring: #a1a1aa;
-  --radius: 0.375rem;
-  --positive: #22c55e;
-  --negative: #ef4444;
-  --caution: #eab308;
+  --background: #0b0b0a;
+  --foreground: #f3efe6;
+  --card: #121210;
+  --card-foreground: #f3efe6;
+  --popover: #171715;
+  --popover-foreground: #f3efe6;
+  --primary: #f3efe6;
+  --primary-foreground: #0b0b0a;
+  --secondary: #1e1d1a;
+  --secondary-foreground: #f3efe6;
+  --muted: #1a1917;
+  --muted-foreground: #9a958b;
+  --accent: #22201d;
+  --accent-foreground: #f3efe6;
+  --destructive: #f05246;
+  --border: #2a2824;
+  --input: #34312c;
+  --ring: #f3efe6;
+  --signal-pos: #22c55e;
+  --signal-neg: #f05246;
+  --signal-warn: #eab308;
+  --signal-vermilion: #ef4444;
   --chart-1: #22c55e;
-  --chart-2: #a1a1aa;
+  --chart-2: #a8a29e;
   --chart-3: #eab308;
-  --chart-4: #ef4444;
-  --chart-5: #71717a;
+  --chart-4: #f05246;
+  --chart-5: #f3efe6;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-instrument-serif), Georgia, serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
-  --font-heading: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-jakarta), system-ui, -apple-system, sans-serif;
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -58,10 +90,11 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-positive: var(--positive);
-  --color-negative: var(--negative);
-  --color-caution: var(--caution);
-  --radius-sm: calc(var(--radius) - 2px);
+  --color-signal-pos: var(--signal-pos);
+  --color-signal-neg: var(--signal-neg);
+  --color-signal-warn: var(--signal-warn);
+  --color-signal-vermilion: var(--signal-vermilion);
+  --radius-sm: calc(var(--radius) - 1px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: calc(var(--radius) + 4px);
@@ -72,7 +105,6 @@
     @apply border-border outline-ring/50;
   }
   html {
-    color-scheme: dark;
     background-color: var(--background);
     color: var(--foreground);
   }
@@ -86,8 +118,8 @@
     touch-action: manipulation;
   }
   ::selection {
-    background-color: #27272e;
-    color: #fafafa;
+    background-color: var(--signal-vermilion);
+    color: #faf8f4;
   }
 }
 
@@ -100,12 +132,12 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: var(--background);
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272e;
-  border-radius: 2px;
+  background: var(--border);
+  border-radius: 1px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--muted-foreground);
 }

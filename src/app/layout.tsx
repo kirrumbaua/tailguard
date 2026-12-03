@@ -1,11 +1,19 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Mono, Inter } from 'next/font/google';
+import { IBM_Plex_Mono, Instrument_Serif, Plus_Jakarta_Sans } from 'next/font/google';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
-const inter = Inter({
-  variable: '--font-inter',
+const jakarta = Plus_Jakarta_Sans({
+  variable: '--font-jakarta',
   subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
+});
+
+const instrumentSerif = Instrument_Serif({
+  variable: '--font-instrument-serif',
+  subsets: ['latin'],
+  weight: ['400'],
   display: 'swap',
 });
 
@@ -17,13 +25,16 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'TailGuard — Solana Liquidity, Sizing & CLMM Risk Terminal',
+  title: 'TailGuard — Solana Liquidity, Sizing & CLMM Risk Ledger',
   description:
-    'Quantitative liquidity risk scanner, slippage-capped position sizer, CLMM impermanent loss backtester, and Solana wallet stress engine powered by CoinGecko API.',
+    'Swiss editorial quantitative risk ledger for Solana long-tail DEX pools, xStocks, slippage-capped Jupiter execution, CLMM frontier optimization, and wallet stress testing powered by CoinGecko API.',
 };
 
 export const viewport: Viewport = {
-  themeColor: '#09090b',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f4f1ea' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b0b0a' },
+  ],
 };
 
 export default function RootLayout({
@@ -34,7 +45,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${ibmPlexMono.variable} dark h-full`}
+      className={`${jakarta.variable} ${instrumentSerif.variable} ${ibmPlexMono.variable} h-full`}
     >
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <TooltipProvider delayDuration={150}>{children}</TooltipProvider>

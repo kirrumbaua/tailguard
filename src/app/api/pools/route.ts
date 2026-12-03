@@ -6,7 +6,12 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const rawMode = searchParams.get('mode') || 'trending';
     const mode =
-      rawMode === 'top' || rawMode === 'new' || rawMode === 'trending' ? rawMode : 'trending';
+      rawMode === 'top' ||
+      rawMode === 'new' ||
+      rawMode === 'xstocks' ||
+      rawMode === 'trending'
+        ? rawMode
+        : 'trending';
     const q = searchParams.get('q') || '';
 
     const { pools, cached, stale } = await getSolanaPools(mode, q);

@@ -24,6 +24,7 @@ interface CandlestickChartProps {
   candles: OhlcvCandle[];
   loading?: boolean;
   height?: number;
+  theme?: 'light' | 'dark';
   priceLines?: ChartPriceLine[];
   className?: string;
 }
@@ -41,6 +42,7 @@ export default function CandlestickChart({
   candles,
   loading = false,
   height = 240,
+  theme = 'light',
   priceLines = [],
   className,
 }: CandlestickChartProps) {
@@ -54,7 +56,6 @@ export default function CandlestickChart({
       .filter((c) => Number.isFinite(c.timestamp) && Number.isFinite(c.close) && c.close > 0)
       .sort((a, b) => a.timestamp - b.timestamp);
 
-    // Deduplicate timestamps strictly ascending (required by lightweight-charts)
     const unique: OhlcvCandle[] = [];
     for (const c of sorted) {
       if (unique.length === 0 || unique[unique.length - 1].timestamp < c.timestamp) {
@@ -66,42 +67,58 @@ export default function CandlestickChart({
     if (unique.length < 2) return;
 
     const { precision, minMove } = inferPrecision(unique);
+    const isDark = theme === 'dark';
+
+    const bg = isDark ? '#121210' : '#faf8f4';
+    const textColor = isDark ? '#9a958b' : '#5c5852';
+    const gridColor = isDark ? '#1e1d1a' : '#eae5da';
+    const borderColor = isDark ? '#2a2824' : '#d8d2c5';
+    const upColor = isDark ? '#22c55e' : '#0b6e47';
+    const downColor = isDark ? '#f05246' : '#c92a1d';
 
     const chart = createChart(el, {
       width: el.clientWidth,
       height,
       layout: {
-        background: { type: ColorType.Solid, color: '#101012' },
-        textColor: '#8c8c96',
+        background: { type: ColorType.Solid, color: bg },
+        textColor,
         fontFamily: 'var(--font-ibm-plex-mono), monospace',
         fontSize: 11,
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: '#1a1a1f' },
-        horzLines: { color: '#1a1a1f' },
+        vertLines: { color: gridColor },
+        horzLines: { color: gridColor },
       },
       crosshair: {
-        vertLine: { color: '#3f3f46', width: 1, style: LineStyle.Dashed },
-        horzLine: { color: '#3f3f46', width: 1, style: LineStyle.Dashed },
+        vertLine: {
+          color: isDark ? '#57534e' : '#a8a29e',
+          width: 1,
+          style: LineStyle.Dashed,
+        },
+        horzLine: {
+          color: isDark ? '#57534e' : '#a8a29e',
+          width: 1,
+          style: LineStyle.Dashed,
+        },
       },
       rightPriceScale: {
-        borderColor: '#232329',
+        borderColor,
         scaleMargins: { top: 0.1, bottom: 0.24 },
       },
       timeScale: {
-        borderColor: '#232329',
+        borderColor,
         timeVisible: true,
         secondsVisible: false,
       },
     });
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: '#22c55e',
-      downColor: '#ef4444',
+      upColor,
+      downColor,
       borderVisible: false,
-      wickUpColor: '#22c55e',
-      wickDownColor: '#ef4444',
+      wickUpColor: upColor,
+      wickDownColor: downColor,
       priceFormat: { type: 'price', precision, minMove },
     });
 
@@ -126,7 +143,14 @@ export default function CandlestickChart({
       unique.map((c) => ({
         time: c.timestamp as UTCTimestamp,
         value: Math.max(0, c.volumeUsd || 0),
-        color: c.close >= c.open ? 'rgba(34, 197, 94, 0.22)' : 'rgba(239, 68, 68, 0.22)',
+        color:
+          c.close >= c.open
+            ? isDark
+              ? 'rgba(34, 197, 94, 0.24)'
+              : 'rgba(11, 110, 71, 0.22)'
+            : isDark
+            ? 'rgba(240, 82, 70, 0.24)'
+            : 'rgba(201, 42, 29, 0.22)',
       }))
     );
 
@@ -155,7 +179,7 @@ export default function CandlestickChart({
       ro.disconnect();
       chart.remove();
     };
-  }, [candles, height, priceLines]);
+  }, [candles, height, theme, priceLines]);
 
   if (loading && candles.length < 2) {
     return (

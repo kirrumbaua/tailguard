@@ -5,7 +5,7 @@ import {
   computePositionSizing,
   computeTailRiskScore,
 } from '../risk';
-import { simulateClmmPosition } from '../clmm';
+import { computeClmmRangeFrontier, simulateClmmPosition } from '../clmm';
 import {
   computeCorrelationMatrix,
   computePearsonCorrelation,
@@ -155,6 +155,28 @@ describe('CLMM Concentrated Liquidity Backtester', () => {
 
     expect(res.totalFeesUsd).toBe(0);
     expect(res.finalIlUsd).toBeLessThan(0);
+  });
+
+  it('computes 7-band CLMM frontier and flags exactly one optimal range', () => {
+    const candles: OhlcvCandle[] = [
+      { timestamp: 1, open: 100, high: 102, low: 98, close: 100, volumeUsd: 100_000 },
+      { timestamp: 2, open: 100, high: 108, low: 94, close: 106, volumeUsd: 350_000 },
+      { timestamp: 3, open: 106, high: 112, low: 97, close: 99, volumeUsd: 400_000 },
+      { timestamp: 4, open: 99, high: 104, low: 95, close: 102, volumeUsd: 300_000 },
+    ];
+    const frontier = computeClmmRangeFrontier(candles, {
+      depositUsd: 5_000,
+      feeRate: 0.0025,
+      poolTvlUsd: 150_000,
+    });
+    expect(frontier).toHaveLength(7);
+    const optimalRows = frontier.filter((r) => r.isOptimal);
+    expect(optimalRows).toHaveLength(1);
+    const maxNet = Math.max(...frontier.map((r) => r.netVsHodlUsd));
+    expect(optimalRows[0].netVsHodlUsd).toBe(maxNet);
+    for (const row of frontier) {
+      expect(row.finalIlUsd).toBeLessThanOrEqual(0);
+    }
   });
 });
 

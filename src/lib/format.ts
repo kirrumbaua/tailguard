@@ -45,33 +45,33 @@ export function gradeMeta(grade: TailRiskGrade): {
       return {
         label: 'Low Risk',
         shortLabel: 'LOW',
-        textClass: 'text-emerald-400',
-        dotClass: 'bg-emerald-400',
-        badgeClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400',
+        textClass: 'text-signal-pos',
+        dotClass: 'bg-signal-pos',
+        badgeClass: 'border-signal-pos/30 bg-signal-pos/10 text-signal-pos',
       };
     case 'MODERATE':
       return {
         label: 'Moderate',
         shortLabel: 'MOD',
-        textClass: 'text-zinc-200',
-        dotClass: 'bg-zinc-300',
-        badgeClass: 'border-zinc-700 bg-zinc-800/80 text-zinc-200',
+        textClass: 'text-foreground',
+        dotClass: 'bg-foreground/70',
+        badgeClass: 'border-border bg-secondary text-foreground',
       };
     case 'ELEVATED':
       return {
         label: 'Elevated',
         shortLabel: 'ELEV',
-        textClass: 'text-amber-400',
-        dotClass: 'bg-amber-400',
-        badgeClass: 'border-amber-500/25 bg-amber-500/10 text-amber-400',
+        textClass: 'text-signal-warn',
+        dotClass: 'bg-signal-warn',
+        badgeClass: 'border-signal-warn/35 bg-signal-warn/10 text-signal-warn',
       };
     case 'EXTREME_TAIL':
       return {
         label: 'Extreme Tail',
         shortLabel: 'TAIL',
-        textClass: 'text-red-400',
-        dotClass: 'bg-red-400',
-        badgeClass: 'border-red-500/25 bg-red-500/10 text-red-400',
+        textClass: 'text-signal-neg',
+        dotClass: 'bg-signal-neg',
+        badgeClass: 'border-signal-neg/35 bg-signal-neg/10 text-signal-neg',
       };
   }
 }

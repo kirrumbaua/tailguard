@@ -203,29 +203,63 @@ function normalizePool(
 }
 
 export async function getSolanaPools(
-  mode: 'trending' | 'top' | 'new' = 'trending',
+  mode: 'trending' | 'top' | 'new' | 'xstocks' = 'trending',
   query?: string
 ): Promise<{ pools: ScoredPool[]; cached: boolean; stale: boolean }> {
   const cleanQ = (query || '').trim();
   const key = `pools:${mode}:${cleanQ.toLowerCase()}`;
 
-  const { data, cached, stale } = await getCachedOrFetch(key, 60_000, async () => {
-    const path = cleanQ
-      ? `/search/pools?query=${encodeURIComponent(cleanQ)}&network=solana&include=base_token,quote_token,dex&page=1`
-      : mode === 'top'
-      ? `/networks/solana/pools?include=base_token,quote_token,dex&sort=h24_volume_usd_desc&page=1`
-      : mode === 'new'
-      ? `/networks/solana/new_pools?include=base_token,quote_token,dex&page=1`
-      : `/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1`;
+  const { data, cached, stale } = await getCachedOrFetch(
+    key,
+    mode === 'xstocks' ? 120_000 : 60_000,
+    async () => {
+      if (mode === 'xstocks' && !cleanQ) {
+        const tickers = ['NVDAx', 'TSLAx', 'AAPLx', 'SPYx', 'COINx', 'QQQx'];
+        const byAddr = new Map<string, ScoredPool>();
+        for (const ticker of tickers) {
+          try {
+            const payload = await fetchOnchainJson<{
+              data?: RawPoolItem[];
+              included?: RawIncludedItem[];
+            }>(
+              `/search/pools?query=${encodeURIComponent(ticker)}&network=solana&include=base_token,quote_token,dex&page=1`
+            );
+            const { tokens, dexes } = parseIncludedMap(payload.included || []);
+            for (const raw of (payload.data || []).slice(0, 3)) {
+              const p = normalizePool(raw, tokens, dexes);
+              if (
+                p.baseSymbol.toLowerCase().endsWith('x') ||
+                p.name.toLowerCase().includes(ticker.toLowerCase())
+              ) {
+                if (!byAddr.has(p.address)) {
+                  byAddr.set(p.address, p);
+                }
+              }
+            }
+          } catch {
+            // continue across remaining xStock symbols
+          }
+        }
+        return Array.from(byAddr.values()).sort((a, b) => b.volumeH24Usd - a.volumeH24Usd);
+      }
 
-    const payload = await fetchOnchainJson<{
-      data?: RawPoolItem[];
-      included?: RawIncludedItem[];
-    }>(path);
+      const path = cleanQ
+        ? `/search/pools?query=${encodeURIComponent(cleanQ)}&network=solana&include=base_token,quote_token,dex&page=1`
+        : mode === 'top'
+        ? `/networks/solana/pools?include=base_token,quote_token,dex&sort=h24_volume_usd_desc&page=1`
+        : mode === 'new'
+        ? `/networks/solana/new_pools?include=base_token,quote_token,dex&page=1`
+        : `/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1`;
 
-    const { tokens, dexes } = parseIncludedMap(payload.included || []);
-    return (payload.data || []).map((item) => normalizePool(item, tokens, dexes));
-  });
+      const payload = await fetchOnchainJson<{
+        data?: RawPoolItem[];
+        included?: RawIncludedItem[];
+      }>(path);
+
+      const { tokens, dexes } = parseIncludedMap(payload.included || []);
+      return (payload.data || []).map((item) => normalizePool(item, tokens, dexes));
+    }
+  );
 
   return { pools: data, cached, stale };
 }

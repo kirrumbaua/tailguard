@@ -194,3 +194,85 @@ export function simulateClmmPosition(
     series,
   };
 }
+
+export interface ClmmFrontierPoint {
+  label: string;
+  presetKey: '5' | '10' | '15' | '25' | '40' | '60' | 'full';
+  widthPct: number | null;
+  isFullRange: boolean;
+  timeInRangePct: number;
+  totalFeesUsd: number;
+  finalIlUsd: number;
+  netVsHodlUsd: number;
+  netReturnPct: number;
+  maxDrawdownPct: number;
+  isOptimal: boolean;
+}
+
+/**
+ * Sweeps 7 concentrated-liquidity band widths across historical OHLCV candles
+ * to locate the optimal fee-vs-IL frontier for a given Solana pool.
+ */
+export function computeClmmRangeFrontier(
+  rawCandles: OhlcvCandle[],
+  params: { depositUsd: number; feeRate: number; poolTvlUsd: number }
+): ClmmFrontierPoint[] {
+  const valid = (rawCandles || [])
+    .filter((c) => Number.isFinite(c.timestamp) && Number.isFinite(c.close) && c.close > 0)
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  if (valid.length < 2) return [];
+  const p0 = valid[0].close;
+
+  const presets: Array<{
+    label: string;
+    presetKey: ClmmFrontierPoint['presetKey'];
+    widthPct: number | null;
+    lower: number;
+    upper: number;
+    isFullRange: boolean;
+  }> = [
+    { label: '±5%', presetKey: '5', widthPct: 5, lower: p0 * 0.95, upper: p0 * 1.05, isFullRange: false },
+    { label: '±10%', presetKey: '10', widthPct: 10, lower: p0 * 0.9, upper: p0 * 1.1, isFullRange: false },
+    { label: '±15%', presetKey: '15', widthPct: 15, lower: p0 * 0.85, upper: p0 * 1.15, isFullRange: false },
+    { label: '±25%', presetKey: '25', widthPct: 25, lower: p0 * 0.75, upper: p0 * 1.25, isFullRange: false },
+    { label: '±40%', presetKey: '40', widthPct: 40, lower: p0 * 0.6, upper: p0 * 1.4, isFullRange: false },
+    { label: '±60%', presetKey: '60', widthPct: 60, lower: p0 * 0.4, upper: p0 * 1.6, isFullRange: false },
+    { label: 'Full', presetKey: 'full', widthPct: null, lower: p0 * 0.05, upper: p0 * 20, isFullRange: true },
+  ];
+
+  const rows: ClmmFrontierPoint[] = presets.map((pr) => {
+    const res = simulateClmmPosition(valid, {
+      depositUsd: params.depositUsd,
+      lowerPrice: pr.lower,
+      upperPrice: pr.upper,
+      feeRate: params.feeRate,
+      poolTvlUsd: params.poolTvlUsd,
+      isFullRange: pr.isFullRange,
+    });
+    return {
+      label: pr.label,
+      presetKey: pr.presetKey,
+      widthPct: pr.widthPct,
+      isFullRange: pr.isFullRange,
+      timeInRangePct: res.timeInRangePct,
+      totalFeesUsd: res.totalFeesUsd,
+      finalIlUsd: res.finalIlUsd,
+      netVsHodlUsd: res.netVsHodlUsd,
+      netReturnPct: res.netReturnPct,
+      maxDrawdownPct: res.maxDrawdownPct,
+      isOptimal: false,
+    };
+  });
+
+  let bestIdx = 0;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].netVsHodlUsd > rows[bestIdx].netVsHodlUsd) {
+      bestIdx = i;
+    }
+  }
+  if (rows[bestIdx]) {
+    rows[bestIdx].isOptimal = true;
+  }
+  return rows;
+}

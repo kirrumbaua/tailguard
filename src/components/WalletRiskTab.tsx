@@ -126,7 +126,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
             <div className="flex items-center gap-2.5">
               <TokenAvatar symbol={h.symbol} imageUrl={h.imageUrl} size="md" />
               <div className="min-w-0">
-                <div translate="no" className="text-xs font-medium text-foreground">
+                <div translate="no" className="text-xs font-semibold text-foreground">
                   {h.symbol}
                 </div>
                 <div
@@ -188,10 +188,10 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               className={cn(
                 'text-right font-mono text-xs tabular-nums',
                 imp <= 0.5
-                  ? 'text-emerald-400'
+                  ? 'text-signal-pos'
                   : imp <= 2.5
-                  ? 'text-amber-400'
-                  : 'text-red-400'
+                  ? 'text-signal-warn'
+                  : 'text-signal-neg'
               )}
             >
               {imp.toFixed(2)}%
@@ -203,7 +203,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
         accessorKey: 'instantExitHaircutUsd',
         header: 'Exit Haircut',
         cell: ({ row }) => (
-          <div className="text-right font-mono text-xs tabular-nums text-amber-400">
+          <div className="text-right font-mono text-xs tabular-nums text-signal-warn">
             -{fmtUsd(row.original.instantExitHaircutUsd)}
           </div>
         ),
@@ -233,17 +233,17 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
 
   function corrCellClass(val: number | null, isDiag: boolean): string {
     if (isDiag) return 'bg-secondary text-muted-foreground';
-    if (val === null) return 'bg-background/40 text-muted-foreground/60';
-    if (val >= 0.75) return 'bg-red-500/20 text-red-300';
-    if (val >= 0.45) return 'bg-amber-500/15 text-amber-300';
-    if (val <= -0.2) return 'bg-zinc-700/60 text-zinc-200';
-    return 'bg-emerald-500/10 text-emerald-400';
+    if (val === null) return 'bg-muted/40 text-muted-foreground/60';
+    if (val >= 0.75) return 'bg-signal-neg/15 text-signal-neg';
+    if (val >= 0.45) return 'bg-signal-warn/15 text-signal-warn';
+    if (val <= -0.2) return 'bg-secondary text-foreground';
+    return 'bg-signal-pos/10 text-signal-pos';
   }
 
   return (
     <div className="flex flex-col border border-border bg-card">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/40 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -310,7 +310,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               value={addressInput}
               onChange={(e) => setAddressInput(e.target.value)}
               placeholder="Paste Solana mainnet base58 address…"
-              className="h-7 pl-8 font-mono text-xs"
+              className="h-7 bg-card pl-8 font-mono text-xs"
             />
           </div>
           <Button
@@ -344,7 +344,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
           <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border lg:grid-cols-5 lg:divide-y-0">
             <div className="flex flex-col gap-0.5 px-4 py-3">
               <span className="text-xs text-muted-foreground">Audited Portfolio</span>
-              <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
+              <span className="font-serif text-2xl leading-none tabular-nums text-foreground">
                 {fmtUsd(metrics.totalValueUsd)}
               </span>
               <span translate="no" className="truncate font-mono text-[11px] text-muted-foreground">
@@ -358,7 +358,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 formula="Σ V_i × [V_i / (TVL_i/2 + V_i)]"
                 detail="Immediate AMM price-impact loss if every non-stable position were market-sold simultaneously."
               />
-              <span className="font-mono text-lg font-semibold tabular-nums text-amber-400">
+              <span className="font-serif text-2xl leading-none tabular-nums text-signal-warn">
                 -{fmtUsd(metrics.totalExitHaircutUsd)}
               </span>
               <span className="text-[11px] text-muted-foreground">
@@ -372,7 +372,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 formula="CVaR₉₅ = E[−R_p | −R_p ≥ VaR₉₅]"
                 detail="Historical 30-day portfolio daily Value-at-Risk and Expected Shortfall."
               />
-              <span className="font-mono text-lg font-semibold tabular-nums text-red-400">
+              <span className="font-serif text-2xl leading-none tabular-nums text-signal-neg">
                 -{metrics.var95Pct.toFixed(2)}% / -{metrics.cvar95Pct.toFixed(2)}%
               </span>
               <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -386,7 +386,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 formula="β = Cov(R_p, R_SOL) / Var(R_SOL)"
                 detail="Weighted sensitivity to SOL daily returns over the past 30 days."
               />
-              <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
+              <span className="font-serif text-2xl leading-none tabular-nums text-foreground">
                 {metrics.solBeta.toFixed(2)}×
               </span>
               <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -400,7 +400,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 formula="HHI = Σ w_i²  (0 = dispersed, 1 = single asset)"
                 detail="Herfindahl-Hirschman Index measuring weight concentration risk."
               />
-              <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
+              <span className="font-serif text-2xl leading-none tabular-nums text-foreground">
                 {metrics.hhiConcentration.toFixed(3)}
               </span>
               <span className="text-[11px] text-muted-foreground">
@@ -411,8 +411,8 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
 
           {/* TanStack Holdings & Liquidation Depth Table */}
           <div className="border-b border-border">
-            <div className="flex items-center justify-between border-b border-border/60 bg-background/40 px-4 py-2">
-              <h2 className="text-xs font-medium text-foreground">
+            <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2">
+              <h2 className="text-xs font-semibold text-foreground">
                 Holdings &amp; Liquidation Depth
               </h2>
               <span className="text-[11px] text-muted-foreground">
@@ -495,7 +495,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
             </div>
           </div>
 
-          {/* Bottom Split: Real 30D Correlation Matrix + Interactive Stress Simulator */}
+          {/* Bottom Split: Real 30D Correlation Matrix + Stress Simulator */}
           <div className="grid grid-cols-1 divide-y divide-border lg:grid-cols-12 lg:divide-x lg:divide-y-0">
             <div className="flex flex-col gap-3 p-4 lg:col-span-7">
               <div className="flex items-center justify-between">
@@ -537,7 +537,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                         <tr key={rowSym}>
                           <td
                             translate="no"
-                            className="p-1.5 text-left text-[11px] font-medium text-foreground"
+                            className="p-1.5 text-left text-[11px] font-semibold text-foreground"
                           >
                             {rowSym}
                           </td>
@@ -545,7 +545,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                             <td
                               key={`${rowSym}-${j}`}
                               className={cn(
-                                'rounded px-2 py-2 font-medium',
+                                'rounded-sm px-2 py-2 font-medium',
                                 corrCellClass(val, i === j)
                               )}
                             >
@@ -562,7 +562,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
 
             <div className="flex flex-col gap-4 p-4 lg:col-span-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-medium text-foreground">
+                <h2 className="text-xs font-semibold text-foreground">
                   Joint Drawdown &amp; Liquidity Crunch Stress Test
                 </h2>
               </div>
@@ -578,7 +578,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                     type="button"
                     variant={
                       solShockPct === preset.sol && liquidityCrunchPct === preset.tvl
-                        ? 'secondary'
+                        ? 'default'
                         : 'outline'
                     }
                     size="sm"
@@ -599,7 +599,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                     <Label htmlFor="sol-shock" className="text-xs text-muted-foreground">
                       SOL Drawdown Shock
                     </Label>
-                    <span className="font-mono tabular-nums text-red-400">
+                    <span className="font-mono tabular-nums text-signal-neg">
                       {solShockPct}%
                     </span>
                   </div>
@@ -619,7 +619,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                     <Label htmlFor="tvl-crunch" className="text-xs text-muted-foreground">
                       DEX Pool TVL Withdrawal Crunch
                     </Label>
-                    <span className="font-mono tabular-nums text-amber-400">
+                    <span className="font-mono tabular-nums text-signal-warn">
                       {liquidityCrunchPct}%
                     </span>
                   </div>
@@ -636,22 +636,22 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               </div>
 
               {stress ? (
-                <div className="flex flex-col gap-2 rounded-md border border-border bg-background/60 p-3 text-xs">
+                <div className="flex flex-col gap-2 rounded-sm border border-border bg-background/70 p-3 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Beta-Adjusted Market Loss</span>
-                    <span className="font-mono tabular-nums text-red-400">
+                    <span className="font-mono tabular-nums text-signal-neg">
                       -{fmtUsd(stress.projectedMarketLossUsd)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Stressed Exit Slippage</span>
-                    <span className="font-mono tabular-nums text-amber-400">
+                    <span className="font-mono tabular-nums text-signal-warn">
                       -{fmtUsd(stress.projectedLiquidationHaircutUsd)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-t border-border pt-2 font-medium">
+                  <div className="flex items-center justify-between border-t border-border pt-2 font-semibold">
                     <span className="text-foreground">Combined Tail Loss</span>
-                    <span className="font-mono tabular-nums text-red-400">
+                    <span className="font-mono tabular-nums text-signal-neg">
                       -{fmtUsd(stress.totalStressLossUsd)} (-
                       {stress.totalStressLossPct.toFixed(1)}%)
                     </span>

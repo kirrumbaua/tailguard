@@ -12,9 +12,12 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ScoredPool } from '@/lib/coingecko';
 import { useSolanaWallet } from '@/lib/solanaWallet';
 
+const THEME_STORAGE_KEY = 'tailguard_theme_v3';
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('scanner');
   const [commandOpen, setCommandOpen] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   const [solPriceUsd, setSolPriceUsd] = useState(0);
   const [solChange24hPct, setSolChange24hPct] = useState(0);
@@ -29,6 +32,15 @@ export default function HomePage() {
 
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
   const wallet = useSolanaWallet();
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   useEffect(() => {
     fetch('/api/market/overview')
@@ -107,7 +119,7 @@ export default function HomePage() {
     const res = await wallet.connect();
     if (!res.ok) {
       setWalletNotice(
-        `${res.reason}. You can still inspect any mainnet address or attest on Devnet using the built-in signer.`
+        `${res.reason}. You can still inspect any mainnet address, simulate Jupiter swaps, or attest on Devnet.`
       );
       setTimeout(() => setWalletNotice(null), 5000);
     }
@@ -119,6 +131,8 @@ export default function HomePage() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onOpenCommand={() => setCommandOpen(true)}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
         solPriceUsd={solPriceUsd}
         solChange24hPct={solChange24hPct}
         apiTier={apiTier}
@@ -145,7 +159,7 @@ export default function HomePage() {
           className="mx-auto mt-3 w-full max-w-[1600px] px-4"
         >
           <Alert>
-            <AlertDescription className="text-xs text-amber-300">
+            <AlertDescription className="text-xs text-signal-warn">
               {walletNotice}
             </AlertDescription>
           </Alert>
@@ -161,6 +175,7 @@ export default function HomePage() {
             mode={mode}
             searchQuery={searchQuery}
             selectedPoolAddress={selectedPoolAddress}
+            theme={theme}
             onChangeMode={(m) => {
               setSearchQuery('');
               setMode(m);
@@ -185,6 +200,7 @@ export default function HomePage() {
             selectedPool={selectedPool}
             solPriceUsd={solPriceUsd}
             walletAddress={wallet.address}
+            theme={theme}
             onSelectPool={(p) => setSelectedPoolAddress(p.address)}
             onSignDevnetMemo={wallet.signDevnetMemo}
           />
@@ -194,6 +210,7 @@ export default function HomePage() {
           <ClmmBacktesterTab
             pools={pools}
             selectedPool={selectedPool}
+            theme={theme}
             onSelectPool={(p) => setSelectedPoolAddress(p.address)}
           />
         ) : null}
