@@ -1,6 +1,7 @@
 # TailGuard — Solana Liquidity, Sizing & CLMM Risk Ledger
 
 > **Live Production App:** https://tailguard-gamma.vercel.app  
+> **Demo Video (60s Walkthrough):** https://x.com/0xkakarotsh/status/2128697463615947163  
 > **Track:** Superteam × CoinGecko Long Tail Hackathon (*Trading & Financial Markets*)  
 > Live market, historical candle, token metadata, tokenized equities (`xStocks`), and Solana DEX pool data powered by **CoinGecko API**.
 
@@ -86,7 +87,7 @@ npm test
 ## Local Setup
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/kirrumbaua/tailguard.git
 cd tailguard
 npm install
 cp .env.example .env.local   # Optional: add COINGECKO_API_KEY
