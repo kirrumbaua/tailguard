@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import {
   Check,
+  ChevronDown,
   ExternalLink,
   RefreshCw,
+  SlidersHorizontal,
   Wallet,
 } from 'lucide-react';
 import CandlestickChart, { ChartPriceLine } from '@/components/CandlestickChart';
@@ -30,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ScoredPool } from '@/lib/coingecko';
 import { fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
 import {
@@ -117,6 +121,7 @@ export default function PositionSizerTab({
   const [maxImpactPct, setMaxImpactPct] = useState(1.0);
   const [dexFeePct, setDexFeePct] = useState('0.25');
   const [targetOrderUsd, setTargetOrderUsd] = useState(10_000);
+  const [showRiskParams, setShowRiskParams] = useState(false);
 
   const [candles, setCandles] = useState<OhlcvCandle[]>([]);
   const [realizedAtrPct, setRealizedAtrPct] = useState<number | null>(null);
@@ -192,7 +197,7 @@ export default function PositionSizerTab({
     Math.round(maxImpactPct * 150)
   )}`;
   const ladderEntry = ladderByKey[ladderRequestKey];
-  const ladderRows = ladderEntry?.rows || [];
+  const ladderRows = useMemo(() => ladderEntry?.rows || [], [ladderEntry]);
   const ladderError = ladderEntry?.error || null;
   const ladderLoading = Boolean(targetMint && !ladderEntry);
 
@@ -259,6 +264,16 @@ export default function PositionSizerTab({
   const singleShotImpactPct = pool
     ? computeConstantProductImpact(targetOrderUsd, pool.reserveUsd) * 100
     : 0;
+
+  const matchingLadderRow = useMemo(() => {
+    if (ladderRows.length === 0) return null;
+    const exact = ladderRows.find((r) => r.clipUsd === targetOrderUsd && r.priceImpactPct !== null);
+    if (exact) return exact;
+    const sorted = [...ladderRows]
+      .filter((r) => r.priceImpactPct !== null)
+      .sort((a, b) => Math.abs(a.clipUsd - targetOrderUsd) - Math.abs(b.clipUsd - targetOrderUsd));
+    return sorted[0] || null;
+  }, [ladderRows, targetOrderUsd]);
 
   const tranches = useMemo(() => {
     const cleanTarget = Math.max(25, targetOrderUsd);
@@ -514,36 +529,46 @@ export default function PositionSizerTab({
               TailRisk {pool.risk.score}/100
             </span>
 
-            <div className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5">
+            <ToggleGroup
+              type="single"
+              value={effectivePayLabel}
+              onValueChange={(val) => {
+                if (val === 'USDC' || val === 'SOL') setPayAsset(val);
+              }}
+              spacing={0}
+              className="rounded-lg border border-border bg-card p-0.5"
+              aria-label="Settlement currency"
+            >
               {(['USDC', 'SOL'] as const).map((asset) => (
-                <button
+                <ToggleGroupItem
                   key={asset}
-                  type="button"
-                  onClick={() => setPayAsset(asset)}
-                  className={cn(
-                    'cursor-pointer rounded-md px-2.5 py-1 font-mono text-xs transition-colors',
-                    effectivePayLabel === asset
-                      ? 'bg-secondary text-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
+                  value={asset}
+                  size="sm"
+                  className="h-7 cursor-pointer rounded-md px-2.5 font-mono text-xs font-normal text-muted-foreground data-[state=on]:bg-secondary data-[state=on]:font-medium data-[state=on]:text-foreground"
                 >
                   {asset}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">Safe single-clip cap</span>
-            <div className="flex flex-wrap items-baseline gap-3">
-              <span className="text-[36px] font-medium leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[42px]">
-                {fmtUsd(sizing.recommendedUsd)}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                limited by {bindingLabel(sizing.bindingConstraint)}
-              </span>
+          <NumberFlowGroup>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">Safe single-clip cap</span>
+              <div className="flex flex-wrap items-baseline gap-3">
+                <span className="text-[36px] font-medium leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[42px]">
+                  <NumberFlow
+                    value={sizing.recommendedUsd}
+                    prefix="$"
+                    format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                  />
+                </span>
+                <span className="text-sm text-muted-foreground">
+                  limited by {bindingLabel(sizing.bindingConstraint)}
+                </span>
+              </div>
             </div>
-          </div>
+          </NumberFlowGroup>
         </div>
 
         {/* Single Primary + Single Secondary Action */}
@@ -641,9 +666,9 @@ export default function PositionSizerTab({
       </div>
 
       {/* Main Split Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Parameter Rail */}
-        <div className="flex flex-col gap-5 rounded-xl border border-border bg-card p-5 lg:col-span-4">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Left Parameter Rail (Primary Order Sizing + Collapsible Risk Parameters) */}
+        <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 lg:col-span-4">
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
               <Label htmlFor="target-order" className="text-xs font-medium text-foreground">
@@ -664,26 +689,33 @@ export default function PositionSizerTab({
               onChange={(e) => setTargetOrderUsd(Math.max(50, Number(e.target.value) || 0))}
               className="h-10 rounded-lg border-border bg-background font-mono text-sm font-medium tabular-nums"
             />
-            <div className="grid grid-cols-4 gap-1.5">
+            <ToggleGroup
+              type="single"
+              value={[1_000, 5_000, 10_000, 25_000].includes(targetOrderUsd) ? String(targetOrderUsd) : ''}
+              onValueChange={(val) => {
+                const n = Number(val);
+                if (n > 0) setTargetOrderUsd(n);
+              }}
+              spacing={1}
+              className="grid w-full grid-cols-4 gap-1.5"
+              aria-label="Target order size presets"
+            >
               {[1_000, 5_000, 10_000, 25_000].map((preset) => (
-                <button
+                <ToggleGroupItem
                   key={preset}
-                  type="button"
-                  onClick={() => setTargetOrderUsd(preset)}
-                  className={cn(
-                    'h-8 cursor-pointer rounded-md border font-mono text-xs transition-colors',
-                    targetOrderUsd === preset
-                      ? 'border-foreground/30 bg-secondary text-foreground'
-                      : 'border-border bg-background/50 text-muted-foreground hover:text-foreground'
-                  )}
+                  value={String(preset)}
+                  variant="outline"
+                  size="sm"
+                  className="h-8 cursor-pointer rounded-lg border-border bg-background/50 font-mono text-xs text-muted-foreground data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:text-foreground"
                 >
                   ${preset / 1000}K
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
 
-          <div className="rounded-lg border border-border bg-background/60 p-3.5 text-xs">
+          {/* Order Plan + Explicit Jupiter Multi-Pool vs Single-Pool Stress Reconciliation */}
+          <div className="flex flex-col gap-3 rounded-lg border border-border bg-background/60 p-3.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span
                 className={cn(
@@ -692,156 +724,220 @@ export default function PositionSizerTab({
                 )}
               >
                 {gateTriggered
-                  ? `Split into ${tranches.length} tranches`
+                  ? `Split into ${tranches.length} tranches (${fmtUsd(tranches[0]?.clipUsd ?? safeClipUsd)} each)`
                   : 'Fits in one clip'}
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                {singleShotImpactPct.toFixed(2)}% single
-              </span>
             </div>
-            <p className="mt-1.5 leading-relaxed text-muted-foreground">
+
+            <div className="grid grid-cols-2 gap-2 border-y border-border/80 py-2.5 font-mono text-[11px] tabular-nums">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-sans text-[11px] text-muted-foreground">
+                  Jupiter multi-pool
+                </span>
+                <span
+                  className={cn(
+                    'text-xs font-medium',
+                    matchingLadderRow && matchingLadderRow.priceImpactPct !== null
+                      ? matchingLadderRow.priceImpactPct <= 0.5
+                        ? 'text-signal-pos'
+                        : matchingLadderRow.priceImpactPct <= maxImpactPct
+                        ? 'text-signal-warn'
+                        : 'text-signal-neg'
+                      : 'text-muted-foreground'
+                  )}
+                >
+                  {matchingLadderRow && matchingLadderRow.priceImpactPct !== null
+                    ? `${matchingLadderRow.priceImpactPct.toFixed(3)}% live`
+                    : ladderLoading
+                    ? 'Quoting'
+                    : '--'}
+                </span>
+              </div>
+              <div className="flex flex-col gap-0.5 border-l border-border/80 pl-2.5">
+                <span className="font-sans text-[11px] text-muted-foreground">
+                  Single-pool bound
+                </span>
+                <span className="text-xs font-medium text-foreground">
+                  {singleShotImpactPct.toFixed(2)}% stress
+                </span>
+              </div>
+            </div>
+
+            <p className="leading-relaxed text-muted-foreground">
               {gateTriggered
                 ? `${fmtUsd(targetOrderUsd)} exceeds your ${fmtUsd(safeClipUsd)} ${bindingLabel(
                     sizing.bindingConstraint
-                  )} limit. Splitting into ${tranches.length} x ${fmtUsd(
-                    tranches[0]?.clipUsd ?? safeClipUsd
-                  )} reduces single-pool impact from ${singleShotImpactPct.toFixed(
+                  )} limit. Jupiter splits across multiple Solana venues for lower live impact, while the ${singleShotImpactPct.toFixed(
                     2
-                  )}% to ${perTrancheImpactPct.toFixed(2)}% per clip.`
+                  )}% stress bound models ${pool.dex} alone (${perTrancheImpactPct.toFixed(
+                    2
+                  )}% per tranche).`
                 : `Your ${fmtUsd(targetOrderUsd)} order fits inside all three limits and routes cleanly in one mainnet clip.`}
             </p>
           </div>
 
           <Separator />
 
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="acct-equity" className="text-xs text-muted-foreground">
-                Account equity (USD)
-              </Label>
-              <Input
-                id="acct-equity"
-                name="equityUsd"
-                type="number"
-                inputMode="decimal"
-                min={500}
-                step={1000}
-                value={equityUsd}
-                onChange={(e) => setEquityUsd(Math.max(500, Number(e.target.value) || 0))}
-                className="h-9 rounded-lg border-border bg-background font-mono text-xs tabular-nums"
-              />
+          {/* Compact Collapsible Secondary Risk Parameters */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={showRiskParams}
+            onClick={() => setShowRiskParams((v) => !v)}
+            className="flex h-auto w-full items-center justify-between rounded-lg border border-border bg-background/50 px-3 py-2.5 text-left hover:bg-secondary"
+          >
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <SlidersHorizontal className="size-3.5 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+                Risk parameters
+              </span>
+              <span className="truncate font-mono text-[11px] tabular-nums text-muted-foreground">
+                {fmtUsd(equityUsd, true)} eq, {riskPct.toFixed(1)}% risk, -{stopLossPct.toFixed(0)}% stop, {maxImpactPct.toFixed(1)}% slip
+              </span>
             </div>
+            <ChevronDown
+              className={cn(
+                'size-4 shrink-0 text-muted-foreground transition-transform',
+                showRiskParams && 'rotate-180'
+              )}
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          </Button>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label htmlFor="risk-pct" className="text-xs text-muted-foreground">
-                  Max loss per trade
-                </Label>
-                <span className="font-mono tabular-nums text-foreground">
-                  {riskPct.toFixed(1)}% ({fmtUsd((equityUsd * riskPct) / 100)})
-                </span>
-              </div>
-              <Slider
-                id="risk-pct"
-                aria-label="Max loss per trade percentage"
-                min={0.25}
-                max={5}
-                step={0.25}
-                value={[riskPct]}
-                onValueChange={(v) => setRiskPct(v[0] ?? 2)}
-              />
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label htmlFor="stop-loss-pct" className="text-xs text-muted-foreground">
-                  Stop-loss distance
-                </Label>
-                <span className="font-mono tabular-nums text-foreground">
-                  -{stopLossPct.toFixed(1)}%
-                </span>
-              </div>
-              <Slider
-                id="stop-loss-pct"
-                aria-label="Stop-loss distance percentage"
-                min={3}
-                max={35}
-                step={0.5}
-                value={[stopLossPct]}
-                onValueChange={(v) => setStopLossPct(v[0] ?? 12)}
-              />
-              {realizedAtrPct !== null && realizedAtrPct > 0 ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setStopLossPct(
-                      Math.min(35, Math.max(3, Math.round(realizedAtrPct * 1.5 * 2) / 2))
-                    )
-                  }
-                  className="flex cursor-pointer items-center justify-between rounded-lg border border-border bg-background/60 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  <span>Apply 1.5x live 14h ATR</span>
-                  <span className="font-mono tabular-nums text-foreground">
-                    {(realizedAtrPct * 1.5).toFixed(1)}%
-                  </span>
-                </button>
-              ) : null}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label htmlFor="max-impact-pct" className="text-xs text-muted-foreground">
-                  Max slippage cap
-                </Label>
-                <span className="font-mono tabular-nums text-foreground">
-                  {maxImpactPct.toFixed(2)}%
-                </span>
-              </div>
-              <Slider
-                id="max-impact-pct"
-                aria-label="Max slippage impact percentage"
-                min={0.25}
-                max={5}
-                step={0.25}
-                value={[maxImpactPct]}
-                onValueChange={(v) => setMaxImpactPct(v[0] ?? 1.0)}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+          {showRiskParams ? (
+            <div className="flex flex-col gap-4 pt-1">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="dex-fee" className="text-xs text-muted-foreground">
-                  Pool fee tier
+                <Label htmlFor="acct-equity" className="text-xs text-muted-foreground">
+                  Account equity (USD)
                 </Label>
-                <Select value={dexFeePct} onValueChange={setDexFeePct}>
-                  <SelectTrigger
-                    id="dex-fee"
-                    className="h-9 rounded-lg border-border bg-background font-mono text-xs"
-                  >
-                    <SelectValue placeholder="Fee" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="0.05">0.05%</SelectItem>
-                      <SelectItem value="0.25">0.25%</SelectItem>
-                      <SelectItem value="0.30">0.30%</SelectItem>
-                      <SelectItem value="1.00">1.00%</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
+                <Input
+                  id="acct-equity"
+                  name="equityUsd"
+                  type="number"
+                  inputMode="decimal"
+                  min={500}
+                  step={1000}
+                  value={equityUsd}
+                  onChange={(e) => setEquityUsd(Math.max(500, Number(e.target.value) || 0))}
+                  className="h-9 rounded-lg border-border bg-background font-mono text-xs tabular-nums"
+                />
               </div>
-              <div className="flex flex-col justify-between rounded-lg border border-border bg-background/60 px-3 py-2">
-                <span className="text-[11px] text-muted-foreground">7d annualized vol</span>
-                <span className="font-mono text-xs font-medium tabular-nums text-foreground">
-                  {ohlcvLoading ? 'Syncing' : `${annualizedVolPct.toFixed(0)}%`}
-                </span>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between text-xs">
+                  <Label htmlFor="risk-pct" className="text-xs text-muted-foreground">
+                    Max loss per trade
+                  </Label>
+                  <span className="font-mono tabular-nums text-foreground">
+                    {riskPct.toFixed(1)}% ({fmtUsd((equityUsd * riskPct) / 100)})
+                  </span>
+                </div>
+                <Slider
+                  id="risk-pct"
+                  aria-label="Max loss per trade percentage"
+                  min={0.25}
+                  max={5}
+                  step={0.25}
+                  value={[riskPct]}
+                  onValueChange={(v) => setRiskPct(v[0] ?? 2)}
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between text-xs">
+                  <Label htmlFor="stop-loss-pct" className="text-xs text-muted-foreground">
+                    Stop-loss distance
+                  </Label>
+                  <span className="font-mono tabular-nums text-foreground">
+                    -{stopLossPct.toFixed(1)}%
+                  </span>
+                </div>
+                <Slider
+                  id="stop-loss-pct"
+                  aria-label="Stop-loss distance percentage"
+                  min={3}
+                  max={35}
+                  step={0.5}
+                  value={[stopLossPct]}
+                  onValueChange={(v) => setStopLossPct(v[0] ?? 12)}
+                />
+                {realizedAtrPct !== null && realizedAtrPct > 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setStopLossPct(
+                        Math.min(35, Math.max(3, Math.round(realizedAtrPct * 1.5 * 2) / 2))
+                      )
+                    }
+                    className="h-8 w-full justify-between rounded-lg border-border bg-background/60 px-3 text-xs font-normal text-muted-foreground hover:text-foreground"
+                  >
+                    <span>Apply 1.5x live 14h ATR</span>
+                    <span className="font-mono tabular-nums text-foreground">
+                      {(realizedAtrPct * 1.5).toFixed(1)}%
+                    </span>
+                  </Button>
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between text-xs">
+                  <Label htmlFor="max-impact-pct" className="text-xs text-muted-foreground">
+                    Max slippage cap
+                  </Label>
+                  <span className="font-mono tabular-nums text-foreground">
+                    {maxImpactPct.toFixed(2)}%
+                  </span>
+                </div>
+                <Slider
+                  id="max-impact-pct"
+                  aria-label="Max slippage impact percentage"
+                  min={0.25}
+                  max={5}
+                  step={0.25}
+                  value={[maxImpactPct]}
+                  onValueChange={(v) => setMaxImpactPct(v[0] ?? 1.0)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="dex-fee" className="text-xs text-muted-foreground">
+                    Pool fee tier
+                  </Label>
+                  <Select value={dexFeePct} onValueChange={setDexFeePct}>
+                    <SelectTrigger
+                      id="dex-fee"
+                      className="h-9 rounded-lg border-border bg-background font-mono text-xs"
+                    >
+                      <SelectValue placeholder="Fee" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="0.05">0.05%</SelectItem>
+                        <SelectItem value="0.25">0.25%</SelectItem>
+                        <SelectItem value="0.30">0.30%</SelectItem>
+                        <SelectItem value="1.00">1.00%</SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex flex-col justify-between rounded-lg border border-border bg-background/60 px-3 py-2">
+                  <span className="text-[11px] text-muted-foreground">7d annualized vol</span>
+                  <span className="font-mono text-xs font-medium tabular-nums text-foreground">
+                    {ohlcvLoading ? 'Syncing' : `${annualizedVolPct.toFixed(0)}%`}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
+          ) : null}
         </div>
 
-        {/* Right Execution Stack */}
-        <div className="flex flex-col gap-6 lg:col-span-8">
+        {/* Right Execution Stack: Ladder + Split-Tranche Queue BOTH Above the Fold, Chart Below */}
+        <div className="flex flex-col gap-5 lg:col-span-8">
           {/* Card 1: Live 4-Clip Jupiter Execution Impact Ladder */}
           <div className="overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
@@ -883,7 +979,7 @@ export default function PositionSizerTab({
                       type="button"
                       onClick={() => setTargetOrderUsd(row.clipUsd)}
                       className={cn(
-                        'flex cursor-pointer flex-col gap-1.5 px-5 py-4 text-left transition-colors hover:bg-white/[0.025]',
+                        'flex cursor-pointer flex-col gap-1.5 px-5 py-3.5 text-left transition-colors hover:bg-white/[0.025]',
                         isSelected && 'bg-white/[0.045]'
                       )}
                     >
@@ -936,32 +1032,7 @@ export default function PositionSizerTab({
             )}
           </div>
 
-          {/* Card 2: 7D Hourly Candlestick Chart with Stop-Loss Line */}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3 text-xs text-muted-foreground">
-              <span>7-day hourly structure with stop-loss level</span>
-              <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] tabular-nums">
-                <span>
-                  Entry bound <strong className="font-medium text-foreground">{sizing.entryImpactPct.toFixed(2)}%</strong>
-                </span>
-                <span>
-                  Stressed exit <strong className="font-medium text-signal-warn">{sizing.exitImpactPct.toFixed(2)}%</strong>
-                </span>
-                <span>
-                  Max stop loss <strong className="font-medium text-signal-neg">{fmtUsd(sizing.maxLossAtStopWithSlippageUsd)}</strong>
-                </span>
-              </div>
-            </div>
-            <CandlestickChart
-              candles={candles}
-              loading={ohlcvLoading}
-              height={220}
-              theme={theme}
-              priceLines={priceLines}
-            />
-          </div>
-
-          {/* Card 3: Mainnet Split-Tranche Execution Queue */}
+          {/* Card 2: Mainnet Split-Tranche Execution Queue (Directly Under Ladder, Above the Fold) */}
           <div className="overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
               <div className="flex items-center gap-2.5">
@@ -978,18 +1049,18 @@ export default function PositionSizerTab({
             </div>
 
             {execNotice ? (
-              <div className="border-b border-border px-5 py-3">
+              <div className="border-b border-border px-5 py-2.5">
                 <p className="text-xs text-signal-pos">{execNotice}</p>
               </div>
             ) : null}
 
             {execError ? (
-              <div className="border-b border-border px-5 py-3">
+              <div className="border-b border-border px-5 py-2.5">
                 <p className="text-xs text-signal-warn">{execError}</p>
               </div>
             ) : null}
 
-            <div className="overflow-x-auto">
+            <div className="max-h-[296px] overflow-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="border-b border-border hover:bg-transparent">
@@ -1006,24 +1077,24 @@ export default function PositionSizerTab({
                     const isBusy = activeTrancheBusy === tranche.index;
                     return (
                       <TableRow key={tranche.index} className="border-b border-border/60 last:border-0">
-                        <TableCell className="px-5 py-3 font-mono text-xs text-foreground">
+                        <TableCell className="px-5 py-2.5 font-mono text-xs text-foreground">
                           Tranche {tranche.index + 1} / {tranches.length}
                         </TableCell>
-                        <TableCell className="px-3 py-3 text-right font-mono text-xs font-medium tabular-nums text-foreground">
+                        <TableCell className="px-3 py-2.5 text-right font-mono text-xs font-medium tabular-nums text-foreground">
                           {fmtUsd(tranche.clipUsd)}
                         </TableCell>
-                        <TableCell className="px-3 py-3 text-right font-mono text-xs tabular-nums">
+                        <TableCell className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">
                           {typeof tranche.priceImpactPct === 'number' ? (
                             <span className="text-signal-pos">
                               {tranche.priceImpactPct.toFixed(3)}% live
                             </span>
                           ) : (
                             <span className="text-muted-foreground">
-                              ~{perTrancheImpactPct.toFixed(2)}% est
+                              ~{perTrancheImpactPct.toFixed(2)}% pool
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="px-3 py-3 font-mono text-xs text-muted-foreground">
+                        <TableCell className="px-3 py-2.5 font-mono text-xs text-muted-foreground">
                           {tranche.routeLabels && tranche.routeLabels.length > 0 ? (
                             <span className="text-foreground">
                               {tranche.routeLabels.slice(0, 2).join(' -> ')}
@@ -1035,7 +1106,7 @@ export default function PositionSizerTab({
                             <span>Queued for Jupiter v1</span>
                           )}
                         </TableCell>
-                        <TableCell className="px-3 py-3 text-xs">
+                        <TableCell className="px-3 py-2.5 text-xs">
                           {tranche.status === 'FILLED' ? (
                             <span className="inline-flex items-center gap-1 font-medium text-signal-pos">
                               <Check className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -1047,7 +1118,7 @@ export default function PositionSizerTab({
                             <span className="text-muted-foreground">Ready</span>
                           )}
                         </TableCell>
-                        <TableCell className="px-5 py-3 text-right">
+                        <TableCell className="px-5 py-2.5 text-right">
                           {tranche.status === 'FILLED' && tranche.explorerUrl ? (
                             <a
                               href={tranche.explorerUrl}
@@ -1065,7 +1136,7 @@ export default function PositionSizerTab({
                                 variant="ghost"
                                 size="sm"
                                 disabled={isBusy}
-                                className="h-7 px-2.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
+                                className="h-7 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
                                 onClick={() => handleSimulateTranche(tranche.index)}
                               >
                                 {isBusy ? '...' : 'Simulate'}
@@ -1074,7 +1145,7 @@ export default function PositionSizerTab({
                                 type="button"
                                 size="sm"
                                 disabled={isBusy}
-                                className="h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                                className="h-7 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                                 onClick={() => handleExecuteTranche(tranche.index)}
                               >
                                 {walletAddress ? 'Execute' : 'Connect'}
@@ -1088,6 +1159,31 @@ export default function PositionSizerTab({
                 </TableBody>
               </Table>
             </div>
+          </div>
+
+          {/* Card 3: 7D Hourly Candlestick Chart with Stop-Loss Level */}
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3 text-xs text-muted-foreground">
+              <span>7-day hourly structure with stop-loss level</span>
+              <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] tabular-nums">
+                <span>
+                  Single-pool bound <strong className="font-medium text-foreground">{sizing.entryImpactPct.toFixed(2)}%</strong>
+                </span>
+                <span>
+                  Stressed exit <strong className="font-medium text-signal-warn">{sizing.exitImpactPct.toFixed(2)}%</strong>
+                </span>
+                <span>
+                  Max stop loss <strong className="font-medium text-signal-neg">{fmtUsd(sizing.maxLossAtStopWithSlippageUsd)}</strong>
+                </span>
+              </div>
+            </div>
+            <CandlestickChart
+              candles={candles}
+              loading={ohlcvLoading}
+              height={220}
+              theme={theme}
+              priceLines={priceLines}
+            />
           </div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import {
   flexRender,
   getCoreRowModel,
@@ -32,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ScoredPool } from '@/lib/coingecko';
 import { fmtPct, fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
 import { computeConstantProductImpact } from '@/lib/quant/risk';
@@ -293,7 +295,7 @@ export default function ScannerTab({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2.5 text-xs font-medium text-foreground hover:bg-secondary"
+                className="h-7 rounded-lg px-2.5 text-xs font-medium text-foreground hover:bg-secondary"
                 onClick={() => onGoToSizer(p)}
               >
                 Execute
@@ -378,109 +380,121 @@ export default function ScannerTab({
       </div>
 
       {/* Hairline-Divided Supporting Figures (Open Canvas, Zero Boxed KPI Grid) */}
-      <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 sm:grid-cols-4 sm:divide-x sm:divide-border">
-        <div className="flex flex-col gap-1 sm:pr-6">
-          <span className="text-xs text-muted-foreground">
-            {mode === 'xstocks' ? 'Tokenized stocks' : 'Audited pools'}
-          </span>
-          <div className="flex items-baseline gap-2 tabular-nums">
-            <span className="text-2xl font-medium tracking-[-0.025em] text-foreground">
-              {pools.length}
+      <NumberFlowGroup>
+        <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 sm:grid-cols-4 sm:divide-x sm:divide-border">
+          <div className="flex flex-col gap-1 sm:pr-6">
+            <span className="text-xs text-muted-foreground">
+              {mode === 'xstocks' ? 'Tokenized stocks' : 'Audited pools'}
             </span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {fmtUsd(summary.totalVol24, true)} vol
-            </span>
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-medium tracking-[-0.025em] text-foreground">
+                <NumberFlow value={pools.length} />
+              </span>
+              <span className="font-mono text-xs text-muted-foreground">
+                {fmtUsd(summary.totalVol24, true)} vol
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1 sm:px-6">
+            <MetricTooltip
+              label="Mean TailRisk score"
+              formula="Score = Depth(25) + Slip(25) + Flow(20) + Age/FDV(15) + Vol(15)"
+              detail="Higher score reflects deeper pool reserves and balanced flow; lower flags thin exit traps."
+            />
+            <div className="flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-2xl font-medium tracking-[-0.025em] text-foreground">
+                <NumberFlow value={summary.avgScore} />
+              </span>
+              <span className="text-xs text-muted-foreground">/ 100</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1 sm:px-6">
+            <span className="text-xs text-muted-foreground">Thin pools below $50K</span>
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span
+                className={cn(
+                  'text-2xl font-medium tracking-[-0.025em]',
+                  summary.shallowCount > 0 ? 'text-signal-neg' : 'text-foreground'
+                )}
+              >
+                <NumberFlow value={summary.shallowCount} />
+              </span>
+              <span className="text-xs text-muted-foreground">require split clips</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1 sm:pl-6">
+            <MetricTooltip
+              label="Median $5K slippage bound"
+              formula="Impact = S / (TVL/2 + S)"
+              detail="Single-pool worst-case impact when concentrated liquidity ticks thin out."
+            />
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-medium tracking-[-0.025em] text-signal-warn">
+                <NumberFlow
+                  value={summary.medianImpact5k}
+                  suffix="%"
+                  format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                />
+              </span>
+              <span className="text-xs text-muted-foreground">single-pool worst case</span>
+            </div>
           </div>
         </div>
+      </NumberFlowGroup>
 
-        <div className="flex flex-col gap-1 sm:px-6">
-          <MetricTooltip
-            label="Mean TailRisk score"
-            formula="Score = Depth(25) + Slip(25) + Flow(20) + Age/FDV(15) + Vol(15)"
-            detail="Higher score reflects deeper pool reserves and balanced flow; lower flags thin exit traps."
-          />
-          <div className="flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-2xl font-medium tracking-[-0.025em] text-foreground">
-              {summary.avgScore}
-            </span>
-            <span className="text-xs text-muted-foreground">/ 100</span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1 sm:px-6">
-          <span className="text-xs text-muted-foreground">Thin pools below $50K</span>
-          <div className="flex items-baseline gap-2 tabular-nums">
-            <span
-              className={cn(
-                'text-2xl font-medium tracking-[-0.025em]',
-                summary.shallowCount > 0 ? 'text-signal-neg' : 'text-foreground'
-              )}
-            >
-              {summary.shallowCount}
-            </span>
-            <span className="text-xs text-muted-foreground">require split clips</span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1 sm:pl-6">
-          <MetricTooltip
-            label="Median $5K slippage bound"
-            formula="Impact = S / (TVL/2 + S)"
-            detail="Single-pool worst-case impact when concentrated liquidity ticks thin out."
-          />
-          <div className="flex items-baseline gap-2 tabular-nums">
-            <span className="text-2xl font-medium tracking-[-0.025em] text-signal-warn">
-              {summary.medianImpact5k.toFixed(2)}%
-            </span>
-            <span className="text-xs text-muted-foreground">single-pool worst case</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Quiet Inline Filter Controls */}
+      {/* Quiet Official shadcn ToggleGroup Filter Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
-            {MODE_OPTIONS.map((opt) => {
-              const active = !searchQuery && mode === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => onChangeMode(opt.value)}
-                  className={cn(
-                    'cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors',
-                    active
-                      ? 'bg-secondary text-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          <ToggleGroup
+            type="single"
+            value={searchQuery ? '' : mode}
+            onValueChange={(val) => {
+              if (val === 'trending' || val === 'top' || val === 'new' || val === 'xstocks') {
+                onChangeMode(val);
+              }
+            }}
+            spacing={0}
+            className="rounded-lg border border-border bg-card p-1"
+            aria-label="Solana pool feed mode"
+          >
+            {MODE_OPTIONS.map((opt) => (
+              <ToggleGroupItem
+                key={opt.value}
+                value={opt.value}
+                size="sm"
+                className="h-7 cursor-pointer rounded-md px-3 text-xs font-normal text-muted-foreground data-[state=on]:bg-secondary data-[state=on]:font-medium data-[state=on]:text-foreground"
+              >
+                {opt.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
 
-          <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
-            {RISK_OPTIONS.map((opt) => {
-              const active = riskFilter === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setRiskFilter(opt.value)}
-                  className={cn(
-                    'cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
-                    active
-                      ? 'bg-secondary text-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          <ToggleGroup
+            type="single"
+            value={riskFilter}
+            onValueChange={(val) => {
+              if (val === 'all' || val === 'extreme' || val === 'elevated' || val === 'healthy') {
+                setRiskFilter(val);
+              }
+            }}
+            spacing={0}
+            className="rounded-lg border border-border bg-card p-1"
+            aria-label="Filter pools by TailRisk score"
+          >
+            {RISK_OPTIONS.map((opt) => (
+              <ToggleGroupItem
+                key={opt.value}
+                value={opt.value}
+                size="sm"
+                className="h-7 cursor-pointer rounded-md px-2.5 text-xs font-normal text-muted-foreground data-[state=on]:bg-secondary data-[state=on]:font-medium data-[state=on]:text-foreground"
+              >
+                {opt.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
 
         <Button
@@ -489,7 +503,7 @@ export default function ScannerTab({
           size="sm"
           disabled={loading}
           onClick={onRefresh}
-          className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          className="h-8 gap-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground"
         >
           <RefreshCw
             aria-hidden="true"

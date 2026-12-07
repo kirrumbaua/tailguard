@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import {
   Bar,
   BarChart,
@@ -9,8 +10,6 @@ import {
   Line,
   LineChart,
   ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
@@ -18,6 +17,12 @@ import CandlestickChart, { ChartPriceLine } from '@/components/CandlestickChart'
 import { MetricTooltip } from '@/components/MetricTooltip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/ui/chart';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -162,12 +167,14 @@ export default function ClmmBacktesterTab({
         color: bandColor,
         title: 'Upper Pb',
         style: 'dashed',
+        axisLabelVisible: false,
       },
       {
         price: backtest.lowerPrice,
         color: bandColor,
         title: 'Lower Pa',
         style: 'dashed',
+        axisLabelVisible: false,
       },
     ];
   }, [backtest, rangePreset]);
@@ -197,13 +204,15 @@ export default function ClmmBacktesterTab({
 
   const gridStroke = 'rgba(237, 237, 237, 0.06)';
   const axisStroke = '#8a8a93';
-  const tooltipStyle = {
-    backgroundColor: '#17171a',
-    borderColor: 'rgba(237, 237, 237, 0.12)',
-    color: '#ededed',
-    borderRadius: '8px',
-    fontSize: '12px',
-    fontFamily: 'var(--font-geist-mono), monospace',
+
+  const equityChartConfig: ChartConfig = {
+    lpTotalUsd: { label: 'CLMM + fees', color: '#4cc38a' },
+    hodlUsd: { label: '50/50 HODL', color: '#ededed' },
+    lpNoFeesUsd: { label: 'LP ex-fees', color: '#d99b43' },
+  };
+
+  const frontierChartConfig: ChartConfig = {
+    netVsHodlUsd: { label: 'Net vs HODL ($)', color: '#4cc38a' },
   };
 
   return (
@@ -224,7 +233,7 @@ export default function ClmmBacktesterTab({
             >
               <SelectTrigger
                 id="clmm-pool-select"
-                className="h-8 min-w-[220px] bg-card text-xs"
+                className="h-8 min-w-[220px] rounded-lg bg-card text-xs"
               >
                 <SelectValue placeholder="Choose pool" />
               </SelectTrigger>
@@ -253,7 +262,7 @@ export default function ClmmBacktesterTab({
               step={500}
               value={depositUsd}
               onChange={(e) => setDepositUsd(Math.max(100, Number(e.target.value) || 0))}
-              className="h-8 w-24 bg-card font-mono text-xs tabular-nums"
+              className="h-8 w-24 rounded-lg bg-card font-mono text-xs tabular-nums"
             />
           </div>
 
@@ -277,9 +286,10 @@ export default function ClmmBacktesterTab({
               }}
               size="sm"
               variant="outline"
+              className="rounded-lg"
             >
               {(['5', '10', '15', '25', '40', '60', 'full'] as const).map((k) => (
-                <ToggleGroupItem key={k} value={k} className="h-8 px-2 font-mono text-xs">
+                <ToggleGroupItem key={k} value={k} className="h-8 cursor-pointer px-2 font-mono text-xs">
                   {k === 'full' ? 'Full' : `±${k}%`}
                 </ToggleGroupItem>
               ))}
@@ -291,7 +301,7 @@ export default function ClmmBacktesterTab({
               Fee tier
             </Label>
             <Select value={feeRatePct} onValueChange={setFeeRatePct}>
-              <SelectTrigger id="clmm-fee-select" className="h-8 w-20 bg-card font-mono text-xs">
+              <SelectTrigger id="clmm-fee-select" className="h-8 w-20 rounded-lg bg-card font-mono text-xs">
                 <SelectValue placeholder="Fee" />
               </SelectTrigger>
               <SelectContent>
@@ -315,11 +325,12 @@ export default function ClmmBacktesterTab({
               }}
               size="sm"
               variant="outline"
+              className="rounded-lg"
             >
-              <ToggleGroupItem value="7d_hour" className="h-8 px-2 text-xs">
+              <ToggleGroupItem value="7d_hour" className="h-8 cursor-pointer px-2 text-xs">
                 7D 1H
               </ToggleGroupItem>
-              <ToggleGroupItem value="30d_day" className="h-8 px-2 text-xs">
+              <ToggleGroupItem value="30d_day" className="h-8 cursor-pointer px-2 text-xs">
                 30D 1D
               </ToggleGroupItem>
             </ToggleGroup>
@@ -330,7 +341,7 @@ export default function ClmmBacktesterTab({
           <Button
             type="button"
             size="sm"
-            className="h-8 text-xs font-medium"
+            className="h-8 rounded-lg text-xs font-medium"
             onClick={() => setRangePreset(optimalBand.presetKey)}
           >
             Apply optimal band ({optimalBand.label})
@@ -372,85 +383,109 @@ export default function ClmmBacktesterTab({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 lg:grid-cols-5 lg:divide-x lg:divide-border">
-            <div className="flex flex-col gap-1 lg:pr-5">
-              <span className="text-xs text-muted-foreground">Time in range</span>
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
-                {backtest.timeInRangePct.toFixed(1)}%
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {candles.length} CoinGecko candles
-              </span>
-            </div>
+          <NumberFlowGroup>
+            <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 lg:grid-cols-5 lg:divide-x lg:divide-border">
+              <div className="flex flex-col gap-1 lg:pr-5">
+                <span className="text-xs text-muted-foreground">Time in range</span>
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
+                  <NumberFlow
+                    value={backtest.timeInRangePct}
+                    suffix="%"
+                    format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
+                  />
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {candles.length} CoinGecko candles
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-1 lg:px-5">
-              <MetricTooltip
-                label="Estimated gross fees"
-                formula="Σ Vol_t × Fee × PoolShare × ConcMult × Overlap_t"
-                detail="Accrues strictly on candles overlapping [Pa, Pb]; concentration multiplier capped at 8x."
-              />
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-pos">
-                +{fmtUsd(backtest.totalFeesUsd)}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                Share {(backtest.poolShareUsed * 100).toFixed(2)}% of TVL
-              </span>
-            </div>
+              <div className="flex flex-col gap-1 lg:px-5">
+                <MetricTooltip
+                  label="Estimated gross fees"
+                  formula="Σ Vol_t × Fee × PoolShare × ConcMult × Overlap_t"
+                  detail="Accrues strictly on candles overlapping [Pa, Pb]; concentration multiplier capped at 8x."
+                />
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-pos">
+                  <NumberFlow
+                    value={backtest.totalFeesUsd}
+                    prefix="+$"
+                    format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                  />
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Share {(backtest.poolShareUsed * 100).toFixed(2)}% of TVL
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-1 lg:px-5">
-              <MetricTooltip
-                label="Impermanent loss"
-                formula="IL = V_LP_exFees(P) - (x0*P + y0)"
-                detail="Exact Uniswap v3 divergence against holding initial entry composition (always <= 0)."
-              />
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-neg">
-                {fmtUsd(backtest.finalIlUsd)}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {backtest.finalIlPct.toFixed(2)}% vs HODL
-              </span>
-            </div>
+              <div className="flex flex-col gap-1 lg:px-5">
+                <MetricTooltip
+                  label="Impermanent loss"
+                  formula="IL = V_LP_exFees(P) - (x0*P + y0)"
+                  detail="Exact Uniswap v3 divergence against holding initial entry composition (always <= 0)."
+                />
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-neg">
+                  <NumberFlow
+                    value={Math.abs(backtest.finalIlUsd)}
+                    prefix="-$"
+                    format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                  />
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {backtest.finalIlPct.toFixed(2)}% vs HODL
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-1 lg:px-5">
-              <span className="text-xs text-muted-foreground">Net LP vs HODL</span>
-              <span
-                className={cn(
-                  'font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums',
-                  backtest.netVsHodlUsd >= 0 ? 'text-signal-pos' : 'text-signal-neg'
-                )}
-              >
-                {backtest.netVsHodlUsd >= 0 ? '+' : ''}
-                {fmtUsd(backtest.netVsHodlUsd)}
-              </span>
-              <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                {fmtUsd(backtest.finalLpTotalUsd)} vs {fmtUsd(backtest.finalHodlUsd)}
-              </span>
-            </div>
+              <div className="flex flex-col gap-1 lg:px-5">
+                <span className="text-xs text-muted-foreground">Net LP vs HODL</span>
+                <span
+                  className={cn(
+                    'font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums',
+                    backtest.netVsHodlUsd >= 0 ? 'text-signal-pos' : 'text-signal-neg'
+                  )}
+                >
+                  <NumberFlow
+                    value={Math.abs(backtest.netVsHodlUsd)}
+                    prefix={backtest.netVsHodlUsd >= 0 ? '+$' : '-$'}
+                    format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                  />
+                </span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                  {fmtUsd(backtest.finalLpTotalUsd)} vs {fmtUsd(backtest.finalHodlUsd)}
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-1 lg:pl-5">
-              <span className="text-xs text-muted-foreground">Max LP drawdown</span>
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-warn">
-                -{backtest.maxDrawdownPct.toFixed(2)}%
-              </span>
-              <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                Net ROI {backtest.netReturnPct.toFixed(2)}%
-              </span>
+              <div className="flex flex-col gap-1 lg:pl-5">
+                <span className="text-xs text-muted-foreground">Max LP drawdown</span>
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-warn">
+                  <NumberFlow
+                    value={backtest.maxDrawdownPct}
+                    prefix="-"
+                    suffix="%"
+                    format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                  />
+                </span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                  Net ROI {backtest.netReturnPct.toFixed(2)}%
+                </span>
+              </div>
             </div>
-          </div>
+          </NumberFlowGroup>
 
           {/* Top Split: Spacious Rounded Cards */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-              <div className="flex items-center justify-between border-b border-border px-5 py-3 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">Spot OHLCV and active CLMM bounds</span>
-                <span className="font-mono text-[11px] text-signal-pos">
-                  {rangePreset === 'full' ? 'Full range [0, inf)' : 'Dashed = earning band'}
+                <span className="font-mono text-[11px] tabular-nums text-signal-pos">
+                  {rangePreset === 'full'
+                    ? 'Full range [0, inf)'
+                    : `Dashed band [${fmtPrice(backtest.lowerPrice)} to ${fmtPrice(backtest.upperPrice)}]`}
                 </span>
               </div>
               <CandlestickChart
                 candles={candles}
                 loading={loading}
-                height={270}
+                height={264}
                 theme={theme}
                 priceLines={rangeLines}
               />
@@ -465,29 +500,42 @@ export default function ClmmBacktesterTab({
                   <span className="text-signal-warn">Ex-fees</span>
                 </div>
               </div>
-              <div className="h-[270px] w-full p-4">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={equityData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+              <div className="h-[264px] w-full p-4">
+                <ChartContainer config={equityChartConfig} className="aspect-auto h-full w-full">
+                  <LineChart
+                    data={equityData}
+                    margin={{ top: 8, right: 8, left: -4, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                     <XAxis
                       dataKey="label"
                       stroke={axisStroke}
                       fontSize={10}
                       minTickGap={28}
                       tickLine={false}
+                      axisLine={false}
+                      tickMargin={6}
                     />
                     <YAxis
                       stroke={axisStroke}
                       fontSize={10}
                       domain={['auto', 'auto']}
                       tickLine={false}
+                      axisLine={false}
+                      width={48}
                       tickFormatter={(v) => `$${Math.round(v)}`}
                     />
-                    <Tooltip contentStyle={tooltipStyle} />
+                    <ChartTooltip
+                      content={
+                        <ChartTooltipContent
+                          className="border-border bg-popover font-mono text-xs"
+                        />
+                      }
+                    />
                     <Line
                       type="monotone"
                       dataKey="lpTotalUsd"
-                      name="CLMM + Fees ($)"
+                      name="CLMM + fees ($)"
                       stroke="#4cc38a"
                       strokeWidth={2}
                       dot={false}
@@ -503,14 +551,14 @@ export default function ClmmBacktesterTab({
                     <Line
                       type="monotone"
                       dataKey="lpNoFeesUsd"
-                      name="LP Ex-Fees ($)"
+                      name="LP ex-fees ($)"
                       stroke="#d99b43"
                       strokeDasharray="4 4"
                       strokeWidth={1.25}
                       dot={false}
                     />
                   </LineChart>
-                </ResponsiveContainer>
+                </ChartContainer>
               </div>
             </div>
           </div>
@@ -520,27 +568,51 @@ export default function ClmmBacktesterTab({
             <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card lg:col-span-5">
               <div className="flex items-center justify-between border-b border-border px-5 py-3 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">7-band net LP vs HODL frontier ($)</span>
-                <span className="font-mono text-[11px]">Click row to apply</span>
+                <span className="font-mono text-[11px]">Click bar or row to apply</span>
               </div>
-              <div className="h-[230px] w-full p-4">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={frontier}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+              <div className="h-[260px] w-full px-4 pt-4 pb-2">
+                <ChartContainer config={frontierChartConfig} className="aspect-auto h-full w-full">
+                  <BarChart
+                    data={frontier}
+                    margin={{ top: 10, right: 8, left: -6, bottom: 18 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                     <XAxis
                       dataKey="label"
                       stroke={axisStroke}
-                      fontSize={10}
+                      fontSize={11}
+                      interval={0}
                       tickLine={false}
+                      axisLine={false}
+                      tickMargin={10}
                     />
                     <YAxis
                       stroke={axisStroke}
                       fontSize={10}
                       tickLine={false}
+                      axisLine={false}
+                      width={48}
                       tickFormatter={(v) => `$${Math.round(v)}`}
                     />
                     <ReferenceLine y={0} stroke={axisStroke} strokeOpacity={0.5} />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Bar dataKey="netVsHodlUsd" name="Net vs HODL ($)" radius={[4, 4, 0, 0]}>
+                    <ChartTooltip
+                      cursor={{ fill: 'rgba(237, 237, 237, 0.04)' }}
+                      content={
+                        <ChartTooltipContent
+                          className="border-border bg-popover font-mono text-xs"
+                        />
+                      }
+                    />
+                    <Bar
+                      dataKey="netVsHodlUsd"
+                      name="Net vs HODL ($)"
+                      radius={[4, 4, 0, 0]}
+                      className="cursor-pointer"
+                      onClick={(entry) => {
+                        const payload = entry?.payload as ClmmFrontierPoint | undefined;
+                        if (payload?.presetKey) setRangePreset(payload.presetKey);
+                      }}
+                    >
                       {frontier.map((entry) => (
                         <Cell
                           key={entry.label}
@@ -550,7 +622,7 @@ export default function ClmmBacktesterTab({
                       ))}
                     </Bar>
                   </BarChart>
-                </ResponsiveContainer>
+                </ChartContainer>
               </div>
             </div>
 

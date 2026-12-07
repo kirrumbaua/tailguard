@@ -1,53 +1,60 @@
 import { cn } from '@/lib/utils';
 
 interface TailGuardMarkProps {
-  className?: string;
   size?: number;
+  className?: string;
 }
 
 /**
- * Bespoke geometric brand mark: three stepped liquidity-depth bars with the
- * oversized fat tail sliced cleanly by a precision horizontal risk-gate bar.
+ * Official TailGuard "Cutoff" monochrome brand mark generated via brand-identity kit (kit/A/logo/master-symbol.svg).
+ * Two-piece architectural monolith sheared along a 75.5-degree cutoff plane into safe mass and stepped tail clip.
+ * Pure monochrome currentColor: semantic colour is reserved strictly for live UI risk telemetry.
  */
-export function TailGuardMark({ className, size = 22 }: TailGuardMarkProps) {
+export function TailGuardMark({ size = 20, className }: TailGuardMarkProps) {
   return (
     <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 100 100"
       width={size}
       height={size}
+      viewBox="0 0 100 100"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      className={cn('shrink-0', className)}
+      className={cn('shrink-0 text-foreground', className)}
     >
-      {/* Left bar: base depth */}
-      <rect x="10" y="56" width="20" height="36" rx="3" fill="#ededed" />
-      {/* Center bar: healthy clip */}
-      <rect x="39" y="38" width="20" height="54" rx="3" fill="#ededed" />
-      {/* Right bar lower: capped execution inside limit */}
-      <rect x="68" y="38" width="20" height="54" rx="3" fill="#ededed" />
-      {/* Right bar upper: truncated fat tail above the gate */}
-      <rect x="68" y="8" width="20" height="17" rx="3" fill="#ededed" fillOpacity="0.3" />
-      {/* Precision horizontal gate slicing the tail */}
-      <rect x="8" y="29" width="84" height="5" rx="2.5" fill="#4cc38a" />
+      <path
+        id="cutoff-safe-mass"
+        d="M10 16L64 16L48 78L10 78Z"
+        fill="currentColor"
+      />
+      <path
+        id="cutoff-tail-clip"
+        d="M74 22L90 22L90 84L58 84Z"
+        fill="currentColor"
+      />
     </svg>
   );
 }
 
 interface TailGuardLockupProps {
-  className?: string;
   markSize?: number;
+  className?: string;
+  wordmarkClassName?: string;
 }
 
 export function TailGuardLockup({
+  markSize = 20,
   className,
-  markSize = 21,
+  wordmarkClassName,
 }: TailGuardLockupProps) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
+    <span className={cn('inline-flex items-center gap-2.5 select-none', className)}>
       <TailGuardMark size={markSize} />
       <span
         translate="no"
-        className="font-sans text-[16px] font-semibold leading-none tracking-[-0.025em] text-foreground"
+        className={cn(
+          'font-sans text-[15px] font-medium leading-none tracking-[-0.025em] text-foreground',
+          wordmarkClassName
+        )}
       >
         TailGuard
       </span>

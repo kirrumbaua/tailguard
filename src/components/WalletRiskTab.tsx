@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import {
   flexRender,
   getCoreRowModel,
@@ -31,7 +32,22 @@ import { runStressScenario } from '@/lib/quant/portfolio';
 import { HoldingRiskItem, PortfolioRiskMetrics } from '@/lib/quant/types';
 import { cn } from '@/lib/utils';
 
-const SAMPLE_LIVE_WALLET = 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg';
+const LIVE_WALLET_PRESETS = [
+  {
+    label: 'Whale desk (4GQe..zVqS)',
+    address: '4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS',
+  },
+  {
+    label: 'DeFi LSTs (CYSs..GN94)',
+    address: 'CYSsQsbx2YVi1JKiZua1PQubt7QuAFtJ9HY7xYUKGN94',
+  },
+  {
+    label: 'SOL core (8sLb..Lwxj)',
+    address: '8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj',
+  },
+] as const;
+
+const DEFAULT_LIVE_WALLET = LIVE_WALLET_PRESETS[0].address;
 
 interface WalletApiResponse {
   mode: 'address' | 'benchmark';
@@ -46,6 +62,7 @@ interface WalletRiskTabProps {
 }
 
 export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
+  const initialAddr = connectedWallet || DEFAULT_LIVE_WALLET;
   const [addressInput, setAddressInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,14 +74,16 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
   const [solShockPct, setSolShockPct] = useState(-35);
   const [liquidityCrunchPct, setLiquidityCrunchPct] = useState(50);
 
-  async function inspectPortfolio(mode: 'benchmark' | 'address', address?: string) {
+  async function inspectPortfolio(address: string) {
+    const trimmed = address.trim();
+    if (!trimmed) return;
     setLoading(true);
     setError(null);
     try {
       const res = await fetch('/api/solana/wallet', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, address }),
+        body: JSON.stringify({ mode: 'address', address: trimmed }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Wallet inspection failed');
@@ -81,7 +100,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
     fetch('/api/solana/wallet', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'benchmark' }),
+      body: JSON.stringify({ mode: 'address', address: initialAddr }),
     })
       .then(async (res) => {
         const json = await res.json();
@@ -105,7 +124,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialAddr]);
 
   const stress = useMemo(() => {
     if (!data?.metrics) return null;
@@ -153,7 +172,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
       },
       {
         accessorKey: 'valueUsd',
-        header: 'Live Value',
+        header: 'Live value',
         cell: ({ row }) => (
           <div className="text-right font-mono text-xs tabular-nums text-foreground">
             {fmtUsd(row.original.valueUsd)}
@@ -171,7 +190,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
       },
       {
         accessorKey: 'poolTvlUsd',
-        header: 'Primary Pool TVL',
+        header: 'Primary pool TVL',
         cell: ({ row }) => (
           <div className="text-right font-mono text-xs tabular-nums text-foreground">
             {fmtUsd(row.original.poolTvlUsd, true)}
@@ -180,7 +199,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
       },
       {
         accessorKey: 'instantExitImpactPct',
-        header: 'Exit Impact',
+        header: 'Exit impact',
         cell: ({ row }) => {
           const imp = row.original.instantExitImpactPct;
           return (
@@ -201,7 +220,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
       },
       {
         accessorKey: 'instantExitHaircutUsd',
-        header: 'Exit Haircut',
+        header: 'Exit haircut',
         cell: ({ row }) => (
           <div className="text-right font-mono text-xs tabular-nums text-signal-warn">
             -{fmtUsd(row.original.instantExitHaircutUsd)}
@@ -210,10 +229,10 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
       },
       {
         accessorKey: 'solBeta',
-        header: 'SOL Beta',
+        header: 'SOL beta',
         cell: ({ row }) => (
           <div className="text-right font-mono text-xs tabular-nums text-foreground">
-            {row.original.solBeta.toFixed(2)}×
+            {row.original.solBeta.toFixed(2)}x
           </div>
         ),
       },
@@ -242,47 +261,39 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
 
   return (
     <section aria-label="Wallet liquidity audit" className="flex flex-col gap-6">
-      {/* Open-Canvas Address Bar */}
+      {/* Open-Canvas Live Solana Mainnet Address Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant={data?.mode === 'benchmark' ? 'default' : 'outline'}
-            size="sm"
-            disabled={loading}
-            onClick={() => inspectPortfolio('benchmark')}
-            className="h-8 rounded-lg text-xs font-medium"
-          >
-            6-asset Solana benchmark
-          </Button>
-          <Button
-            type="button"
-            variant={
-              data?.mode === 'address' && data.address === SAMPLE_LIVE_WALLET
-                ? 'default'
-                : 'outline'
-            }
-            size="sm"
-            disabled={loading}
-            onClick={() => {
-              setAddressInput(SAMPLE_LIVE_WALLET);
-              inspectPortfolio('address', SAMPLE_LIVE_WALLET);
-            }}
-            className="h-8 rounded-lg font-mono text-xs"
-          >
-            Live wallet (vines1..KPTg)
-          </Button>
+          {LIVE_WALLET_PRESETS.map((preset) => {
+            const active = data?.address === preset.address;
+            return (
+              <Button
+                key={preset.address}
+                type="button"
+                variant={active ? 'default' : 'outline'}
+                size="sm"
+                disabled={loading}
+                onClick={() => {
+                  setAddressInput('');
+                  inspectPortfolio(preset.address);
+                }}
+                className="h-8 rounded-lg font-mono text-xs font-medium"
+              >
+                {preset.label}
+              </Button>
+            );
+          })}
           {connectedWallet ? (
             <Button
               type="button"
-              variant="secondary"
+              variant={data?.address === connectedWallet ? 'default' : 'outline'}
               size="sm"
               disabled={loading}
               onClick={() => {
-                setAddressInput(connectedWallet);
-                inspectPortfolio('address', connectedWallet);
+                setAddressInput('');
+                inspectPortfolio(connectedWallet);
               }}
-              className="h-8 rounded-lg text-xs"
+              className="h-8 gap-1.5 rounded-lg text-xs font-medium"
             >
               <Wallet data-icon="inline-start" strokeWidth={1.5} aria-hidden="true" />
               My wallet
@@ -293,7 +304,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (addressInput.trim()) inspectPortfolio('address', addressInput.trim());
+            if (addressInput.trim()) inspectPortfolio(addressInput.trim());
           }}
           className="flex flex-1 items-center gap-2 sm:max-w-md"
         >
@@ -340,73 +351,88 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
       ) : metrics ? (
         <>
           {/* Open Hairline 5-Metric Telemetry Ribbon */}
-          <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 lg:grid-cols-5 lg:divide-x lg:divide-border">
-            <div className="flex flex-col gap-1 lg:pr-5">
-              <span className="text-xs text-muted-foreground">Audited portfolio</span>
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
-                {fmtUsd(metrics.totalValueUsd)}
-              </span>
-              <span translate="no" className="truncate font-mono text-xs text-muted-foreground">
-                {data?.address}
-              </span>
-            </div>
+          <NumberFlowGroup>
+            <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 lg:grid-cols-5 lg:divide-x lg:divide-border">
+              <div className="flex flex-col gap-1 lg:pr-5">
+                <span className="text-xs text-muted-foreground">Audited portfolio</span>
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
+                  {fmtUsd(metrics.totalValueUsd, metrics.totalValueUsd >= 100_000)}
+                </span>
+                <span translate="no" className="truncate font-mono text-xs text-muted-foreground">
+                  {data?.address
+                    ? `${data.address.slice(0, 6)}..${data.address.slice(-4)}`
+                    : 'Live Solana RPC'}
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-1 lg:px-5">
-              <MetricTooltip
-                label="Instant exit haircut"
-                formula="Σ V_i × [V_i / (TVL_i/2 + V_i)]"
-                detail="Immediate AMM price-impact loss if every non-stable position were market-sold simultaneously."
-              />
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-warn">
-                -{fmtUsd(metrics.totalExitHaircutUsd)}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {metrics.totalExitHaircutPct.toFixed(2)}% of equity
-              </span>
-            </div>
+              <div className="flex flex-col gap-1 lg:px-5">
+                <MetricTooltip
+                  label="Instant exit haircut"
+                  formula="Σ V_i × [V_i / (TVL_i/2 + V_i)]"
+                  detail="Immediate AMM price-impact loss if every non-stable position were market-sold simultaneously."
+                />
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-warn">
+                  -{fmtUsd(metrics.totalExitHaircutUsd, metrics.totalExitHaircutUsd >= 100_000)}
+                </span>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  <NumberFlow
+                    value={metrics.totalExitHaircutPct}
+                    suffix="% of equity"
+                    format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                  />
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-1 lg:px-5">
-              <MetricTooltip
-                label="Daily 95% VaR / CVaR"
-                formula="CVaR₉₅ = E[−R_p | −R_p ≥ VaR₉₅]"
-                detail="Historical 30-day portfolio daily Value-at-Risk and Expected Shortfall."
-              />
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-neg">
-                -{metrics.var95Pct.toFixed(2)}% / -{metrics.cvar95Pct.toFixed(2)}%
-              </span>
-              <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                99% tail -{metrics.cvar99Pct.toFixed(2)}%
-              </span>
-            </div>
+              <div className="flex flex-col gap-1 lg:px-5">
+                <MetricTooltip
+                  label="Daily 95% VaR / CVaR"
+                  formula="CVaR₉₅ = E[−R_p | −R_p ≥ VaR₉₅]"
+                  detail="Historical 30-day portfolio daily Value-at-Risk and Expected Shortfall."
+                />
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-neg">
+                  -{metrics.var95Pct.toFixed(2)}% / -{metrics.cvar95Pct.toFixed(2)}%
+                </span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                  99% tail -{metrics.cvar99Pct.toFixed(2)}%
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-1 lg:px-5">
-              <MetricTooltip
-                label="Portfolio SOL beta"
-                formula="β = Cov(R_p, R_SOL) / Var(R_SOL)"
-                detail="Weighted sensitivity to SOL daily returns over the past 30 days."
-              />
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
-                {metrics.solBeta.toFixed(2)}x
-              </span>
-              <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                Ann. vol {metrics.annualizedVolPct.toFixed(1)}%
-              </span>
-            </div>
+              <div className="flex flex-col gap-1 lg:px-5">
+                <MetricTooltip
+                  label="Portfolio SOL beta"
+                  formula="β = Cov(R_p, R_SOL) / Var(R_SOL)"
+                  detail="Weighted sensitivity to SOL daily returns over the past 30 days."
+                />
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
+                  <NumberFlow
+                    value={metrics.solBeta}
+                    suffix="x"
+                    format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                  />
+                </span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                  Ann. vol {metrics.annualizedVolPct.toFixed(1)}%
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-1 lg:pl-5">
-              <MetricTooltip
-                label="Concentration (HHI)"
-                formula="HHI = Σ w_i²  (0 = dispersed, 1 = single asset)"
-                detail="Herfindahl-Hirschman Index measuring weight concentration risk."
-              />
-              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
-                {metrics.hhiConcentration.toFixed(3)}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {metrics.hhiConcentration > 0.35 ? 'Concentrated book' : 'Balanced weights'}
-              </span>
+              <div className="flex flex-col gap-1 lg:pl-5">
+                <MetricTooltip
+                  label="Concentration (HHI)"
+                  formula="HHI = Σ w_i²  (0 = dispersed, 1 = single asset)"
+                  detail="Herfindahl-Hirschman Index measuring weight concentration risk."
+                />
+                <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
+                  <NumberFlow
+                    value={metrics.hhiConcentration}
+                    format={{ minimumFractionDigits: 3, maximumFractionDigits: 3 }}
+                  />
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {metrics.hhiConcentration > 0.35 ? 'Concentrated book' : 'Balanced weights'}
+                </span>
+              </div>
             </div>
-          </div>
+          </NumberFlowGroup>
 
           {/* Holdings and Liquidation Depth Card */}
           <div className="overflow-hidden rounded-xl border border-border bg-card">
@@ -544,7 +570,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                             <td
                               key={`${rowSym}-${j}`}
                               className={cn(
-                                'rounded-sm px-2 py-2 font-medium',
+                                'rounded-md px-2 py-2 font-medium',
                                 corrCellClass(val, i === j)
                               )}
                             >
@@ -581,7 +607,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                         : 'outline'
                     }
                     size="sm"
-                    className="h-7 px-2 text-[11px]"
+                    className="h-7 rounded-lg px-2.5 text-[11px]"
                     onClick={() => {
                       setSolShockPct(preset.sol);
                       setLiquidityCrunchPct(preset.tvl);

@@ -9,6 +9,7 @@ import ScannerTab, { PoolFeedMode } from '@/components/ScannerTab';
 import TopBar, { TabKey } from '@/components/TopBar';
 import WalletRiskTab from '@/components/WalletRiskTab';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { ScoredPool } from '@/lib/coingecko';
 import { useSolanaWallet } from '@/lib/solanaWallet';
 
@@ -113,95 +114,106 @@ export default function HomePage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <TopBar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        onOpenCommand={() => setCommandOpen(true)}
-        solPriceUsd={solPriceUsd}
-        solChange24hPct={solChange24hPct}
-        walletAddress={wallet.address}
-        connecting={wallet.connecting}
-        onConnectWallet={handleConnectWallet}
-        onDisconnectWallet={wallet.disconnect}
-      />
+      <Tabs
+        value={activeTab}
+        onValueChange={(val) => setActiveTab(val as TabKey)}
+        className="flex min-h-screen flex-col gap-0"
+      >
+        <TopBar
+          onSelectHome={() => setActiveTab('scanner')}
+          onOpenCommand={() => setCommandOpen(true)}
+          solPriceUsd={solPriceUsd}
+          solChange24hPct={solChange24hPct}
+          walletAddress={wallet.address}
+          connecting={wallet.connecting}
+          onConnectWallet={handleConnectWallet}
+          onDisconnectWallet={wallet.disconnect}
+        />
 
-      <CommandPalette
-        open={commandOpen}
-        onOpenChange={setCommandOpen}
-        pools={pools}
-        onSelectPool={(pool, targetTab) => {
-          setSelectedPoolAddress(pool.address);
-          if (targetTab) setActiveTab(targetTab);
-        }}
-        onSwitchTab={setActiveTab}
-      />
+        <CommandPalette
+          open={commandOpen}
+          onOpenChange={setCommandOpen}
+          pools={pools}
+          onSelectPool={(pool, targetTab) => {
+            setSelectedPoolAddress(pool.address);
+            if (targetTab) setActiveTab(targetTab);
+          }}
+          onSwitchTab={setActiveTab}
+        />
 
-      {walletNotice ? (
-        <div aria-live="polite" className="mx-auto mt-4 w-full max-w-[1360px] px-4 sm:px-6">
-          <Alert className="rounded-xl border-border bg-card">
-            <AlertDescription className="text-xs text-muted-foreground">
-              {walletNotice}
-            </AlertDescription>
-          </Alert>
-        </div>
-      ) : null}
-
-      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        {activeTab === 'scanner' ? (
-          <ScannerTab
-            pools={pools}
-            loading={poolsLoading}
-            error={poolsError}
-            mode={mode}
-            searchQuery={searchQuery}
-            selectedPoolAddress={selectedPoolAddress}
-            theme="dark"
-            onChangeMode={(m) => {
-              setSearchQuery('');
-              setMode(m);
-            }}
-            onSearchSubmit={(q) => setSearchQuery(q)}
-            onRefresh={() => loadPools(mode, searchQuery)}
-            onSelectPool={(p) => setSelectedPoolAddress(p.address)}
-            onGoToSizer={(p) => {
-              setSelectedPoolAddress(p.address);
-              setActiveTab('sizer');
-            }}
-            onGoToClmm={(p) => {
-              setSelectedPoolAddress(p.address);
-              setActiveTab('clmm');
-            }}
-          />
+        {walletNotice ? (
+          <div aria-live="polite" className="mx-auto mt-4 w-full max-w-[1360px] px-4 sm:px-6">
+            <Alert className="rounded-xl border-border bg-card">
+              <AlertDescription className="text-xs text-muted-foreground">
+                {walletNotice}
+              </AlertDescription>
+            </Alert>
+          </div>
         ) : null}
 
-        {activeTab === 'sizer' ? (
-          <PositionSizerTab
-            pools={pools}
-            selectedPool={selectedPool}
-            solPriceUsd={solPriceUsd}
-            walletAddress={wallet.address}
-            theme="dark"
-            onSelectPool={(p) => setSelectedPoolAddress(p.address)}
-            onConnectWallet={handleConnectWallet}
-            onExecuteSwap={wallet.executeSwapTransaction}
-          />
-        ) : null}
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <TabsContent value="scanner" className="mt-0">
+            <ScannerTab
+              pools={pools}
+              loading={poolsLoading}
+              error={poolsError}
+              mode={mode}
+              searchQuery={searchQuery}
+              selectedPoolAddress={selectedPoolAddress}
+              theme="dark"
+              onChangeMode={(m) => {
+                setSearchQuery('');
+                setMode(m);
+              }}
+              onSearchSubmit={(q) => setSearchQuery(q)}
+              onRefresh={() => loadPools(mode, searchQuery)}
+              onSelectPool={(p) => setSelectedPoolAddress(p.address)}
+              onGoToSizer={(p) => {
+                setSelectedPoolAddress(p.address);
+                setActiveTab('sizer');
+              }}
+              onGoToClmm={(p) => {
+                setSelectedPoolAddress(p.address);
+                setActiveTab('clmm');
+              }}
+            />
+          </TabsContent>
 
-        {activeTab === 'clmm' ? (
-          <ClmmBacktesterTab
-            pools={pools}
-            selectedPool={selectedPool}
-            theme="dark"
-            onSelectPool={(p) => setSelectedPoolAddress(p.address)}
-          />
-        ) : null}
+          <TabsContent value="sizer" className="mt-0">
+            {activeTab === 'sizer' ? (
+              <PositionSizerTab
+                pools={pools}
+                selectedPool={selectedPool}
+                solPriceUsd={solPriceUsd}
+                walletAddress={wallet.address}
+                theme="dark"
+                onSelectPool={(p) => setSelectedPoolAddress(p.address)}
+                onConnectWallet={handleConnectWallet}
+                onExecuteSwap={wallet.executeSwapTransaction}
+              />
+            ) : null}
+          </TabsContent>
 
-        {activeTab === 'wallet' ? (
-          <WalletRiskTab connectedWallet={wallet.address} />
-        ) : null}
-      </main>
+          <TabsContent value="clmm" className="mt-0">
+            {activeTab === 'clmm' ? (
+              <ClmmBacktesterTab
+                pools={pools}
+                selectedPool={selectedPool}
+                theme="dark"
+                onSelectPool={(p) => setSelectedPoolAddress(p.address)}
+              />
+            ) : null}
+          </TabsContent>
 
-      <Footer />
+          <TabsContent value="wallet" className="mt-0">
+            {activeTab === 'wallet' ? (
+              <WalletRiskTab connectedWallet={wallet.address} />
+            ) : null}
+          </TabsContent>
+        </main>
+
+        <Footer />
+      </Tabs>
     </div>
   );
 }

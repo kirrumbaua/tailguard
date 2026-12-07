@@ -18,6 +18,7 @@ export interface ChartPriceLine {
   color: string;
   title: string;
   style?: 'dashed' | 'solid';
+  axisLabelVisible?: boolean;
 }
 
 interface CandlestickChartProps {
@@ -42,7 +43,7 @@ export default function CandlestickChart({
   candles,
   loading = false,
   height = 240,
-  theme = 'light',
+  theme = 'dark',
   priceLines = [],
   className,
 }: CandlestickChartProps) {
@@ -68,6 +69,20 @@ export default function CandlestickChart({
 
     const { precision, minMove } = inferPrecision(unique);
 
+    let dataMin = Infinity;
+    let dataMax = 0;
+    for (const c of unique) {
+      if (c.low > 0 && c.low < dataMin) dataMin = c.low;
+      if (c.high > dataMax) dataMax = c.high;
+    }
+    if (!Number.isFinite(dataMin) || dataMin <= 0) dataMin = minMove;
+    if (dataMax <= dataMin) dataMax = dataMin * 1.05;
+
+    // Dynamically cap bottom scale margin so low-priced tokens never dip below 0 on the Y-axis.
+    const ratio = dataMin / dataMax;
+    const safeBottomMargin = Math.min(0.18, Math.max(0.03, ratio * 0.55));
+    const safeTopMargin = 0.08;
+
     const bg = '#121214';
     const textColor = '#8a8a93';
     const gridColor = 'rgba(237, 237, 237, 0.045)';
@@ -84,6 +99,12 @@ export default function CandlestickChart({
         fontFamily: 'var(--font-geist-mono), ui-monospace, monospace',
         fontSize: 11,
         attributionLogo: false,
+      },
+      localization: {
+        priceFormatter: (price: number) => {
+          if (!Number.isFinite(price) || price < 0) return '';
+          return price.toFixed(precision);
+        },
       },
       grid: {
         vertLines: { color: gridColor },
@@ -103,7 +124,8 @@ export default function CandlestickChart({
       },
       rightPriceScale: {
         borderColor,
-        scaleMargins: { top: 0.1, bottom: 0.24 },
+        minimumWidth: 68,
+        scaleMargins: { top: safeTopMargin, bottom: safeBottomMargin },
       },
       timeScale: {
         borderColor,
@@ -119,6 +141,20 @@ export default function CandlestickChart({
       wickUpColor: upColor,
       wickDownColor: downColor,
       priceFormat: { type: 'price', precision, minMove },
+      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+        const res = original();
+        if (!res || !res.priceRange) return res;
+        const maxVal = Math.max(res.priceRange.maxValue, dataMax);
+        const minNonNegFloor = (safeBottomMargin / (1 - safeTopMargin)) * maxVal;
+        const clampedMin = Math.max(0, Math.min(res.priceRange.minValue, dataMin));
+        return {
+          ...res,
+          priceRange: {
+            minValue: Math.max(clampedMin, Math.min(dataMin, minNonNegFloor)),
+            maxValue: maxVal,
+          },
+        };
+      },
     });
 
     candleSeries.setData(
@@ -138,7 +174,7 @@ export default function CandlestickChart({
       priceLineVisible: false,
     });
     volumeSeries.priceScale().applyOptions({
-      scaleMargins: { top: 0.8, bottom: 0 },
+      scaleMargins: { top: 0.82, bottom: 0 },
     });
     volumeSeries.setData(
       unique.map((c) => ({
@@ -146,8 +182,8 @@ export default function CandlestickChart({
         value: Math.max(0, c.volumeUsd || 0),
         color:
           c.close >= c.open
-            ? 'rgba(76, 195, 138, 0.22)'
-            : 'rgba(229, 72, 77, 0.22)',
+            ? 'rgba(76, 195, 138, 0.20)'
+            : 'rgba(229, 72, 77, 0.20)',
       }))
     );
 
@@ -158,7 +194,7 @@ export default function CandlestickChart({
         color: pl.color,
         lineWidth: 1,
         lineStyle: pl.style === 'solid' ? LineStyle.Solid : LineStyle.Dashed,
-        axisLabelVisible: true,
+        axisLabelVisible: pl.axisLabelVisible ?? true,
         title: pl.title,
       });
     }
