@@ -258,7 +258,7 @@ export default function ClmmBacktesterTab({
           </div>
 
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-muted-foreground">Active Band</span>
+            <span className="text-[11px] text-muted-foreground">Active band</span>
             <ToggleGroup
               type="single"
               value={rangePreset}
@@ -288,7 +288,7 @@ export default function ClmmBacktesterTab({
 
           <div className="flex flex-col gap-1">
             <Label htmlFor="clmm-fee-select" className="text-[11px] text-muted-foreground">
-              Fee Tier
+              Fee tier
             </Label>
             <Select value={feeRatePct} onValueChange={setFeeRatePct}>
               <SelectTrigger id="clmm-fee-select" className="h-8 w-20 bg-card font-mono text-xs">
@@ -330,10 +330,10 @@ export default function ClmmBacktesterTab({
           <Button
             type="button"
             size="sm"
-            className="h-8 font-mono text-xs"
+            className="h-8 text-xs font-medium"
             onClick={() => setRangePreset(optimalBand.presetKey)}
           >
-            Apply Optimal Band ({optimalBand.label})
+            Apply optimal band ({optimalBand.label})
           </Button>
         ) : null}
       </div>

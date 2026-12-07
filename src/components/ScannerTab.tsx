@@ -229,7 +229,7 @@ export default function ScannerTab({
       },
       {
         accessorKey: 'volumeH24Usd',
-        header: '24h volume',
+        header: '24h vol',
         cell: ({ row }) => {
           const p = row.original;
           return (
@@ -507,9 +507,9 @@ export default function ScannerTab({
       ) : null}
 
       {/* Spacious Split Workbench */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_440px]">
         {/* Left Pool Table */}
-        <div className="overflow-hidden rounded-xl border border-border bg-card xl:col-span-7">
+        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -523,7 +523,7 @@ export default function ScannerTab({
                         <TableHead
                           key={header.id}
                           className={cn(
-                            'h-10 px-4 text-xs font-normal text-muted-foreground',
+                            'h-10 px-2.5 text-xs font-normal text-muted-foreground first:pl-4 last:pr-4',
                             isRight && 'text-right'
                           )}
                         >
@@ -588,7 +588,7 @@ export default function ScannerTab({
                         )}
                       >
                         {row.getVisibleCells().map((cell) => (
-                          <TableCell key={cell.id} className="px-4 py-3">
+                          <TableCell key={cell.id} className="px-2.5 py-3 first:pl-4 last:pr-4">
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </TableCell>
                         ))}
@@ -602,7 +602,7 @@ export default function ScannerTab({
         </div>
 
         {/* Right Live Pool Dossier */}
-        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:col-span-5">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
           {selectedPool ? (
             <>
               <div className="flex items-start justify-between gap-3 border-b border-border p-5">

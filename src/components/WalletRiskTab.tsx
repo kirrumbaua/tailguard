@@ -499,7 +499,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
             <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 lg:col-span-7">
               <div className="flex items-center justify-between">
                 <MetricTooltip
-                  label="30-Day Pairwise Return Correlation"
+                  label="30-day pairwise return correlation"
                   formula="rho(X,Y) = Cov(R_x, R_y) / (sigma_x * sigma_y)"
                   detail="Computed from CoinGecko 30D daily closes. Cells show -- when an asset lacks sufficient history."
                 />
@@ -569,8 +569,8 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { label: 'Pullback (-20% / 25%)', sol: -20, tvl: 25 },
-                  { label: 'Flash Crash (-40% / 50%)', sol: -40, tvl: 50 },
-                  { label: 'Black Swan (-60% / 75%)', sol: -60, tvl: 75 },
+                  { label: 'Flash crash (-40% / 50%)', sol: -40, tvl: 50 },
+                  { label: 'Black swan (-60% / 75%)', sol: -60, tvl: 75 },
                 ].map((preset) => (
                   <Button
                     key={preset.label}
@@ -596,7 +596,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between text-xs">
                     <Label htmlFor="sol-shock" className="text-xs text-muted-foreground">
-                      SOL Drawdown Shock
+                      SOL drawdown shock
                     </Label>
                     <span className="font-mono tabular-nums text-signal-neg">
                       {solShockPct}%
@@ -616,7 +616,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between text-xs">
                     <Label htmlFor="tvl-crunch" className="text-xs text-muted-foreground">
-                      DEX Pool TVL Withdrawal Crunch
+                      DEX pool TVL withdrawal crunch
                     </Label>
                     <span className="font-mono tabular-nums text-signal-warn">
                       {liquidityCrunchPct}%
@@ -635,28 +635,28 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               </div>
 
               {stress ? (
-                <div className="flex flex-col gap-2 rounded-sm border border-border bg-background/70 p-3 text-xs">
+                <div className="flex flex-col gap-2 rounded-lg border border-border bg-background/70 p-3.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Beta-Adjusted Market Loss</span>
+                    <span className="text-muted-foreground">Beta-adjusted market loss</span>
                     <span className="font-mono tabular-nums text-signal-neg">
                       -{fmtUsd(stress.projectedMarketLossUsd)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Stressed Exit Slippage</span>
+                    <span className="text-muted-foreground">Stressed exit slippage</span>
                     <span className="font-mono tabular-nums text-signal-warn">
                       -{fmtUsd(stress.projectedLiquidationHaircutUsd)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-t border-border pt-2 font-semibold">
-                    <span className="text-foreground">Combined Tail Loss</span>
+                  <div className="flex items-center justify-between border-t border-border pt-2 font-medium">
+                    <span className="text-foreground">Combined tail loss</span>
                     <span className="font-mono tabular-nums text-signal-neg">
                       -{fmtUsd(stress.totalStressLossUsd)} (-
                       {stress.totalStressLossPct.toFixed(1)}%)
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span>Net Stressed Liquidation Value</span>
+                    <span>Net stressed liquidation value</span>
                     <span className="font-mono tabular-nums text-foreground">
                       {fmtUsd(stress.stressedValueUsd)}
                     </span>

@@ -18,7 +18,7 @@ export function MetricTooltip({ label, formula, detail }: MetricTooltipProps) {
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="cursor-help border-b border-dotted border-muted-foreground/50 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="w-fit self-start cursor-help border-b border-dotted border-muted-foreground/35 text-left text-xs text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           {label}
         </button>

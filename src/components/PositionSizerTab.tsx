@@ -846,7 +846,7 @@ export default function PositionSizerTab({
           <div className="overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
               <h2 className="text-xs font-medium text-foreground">
-                Live Jupiter Execution Impact Ladder ({effectivePayLabel} to {pool.baseSymbol})
+                Live Jupiter execution impact ladder ({effectivePayLabel} to {pool.baseSymbol})
               </h2>
               <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
                 {ladderLoading ? (
