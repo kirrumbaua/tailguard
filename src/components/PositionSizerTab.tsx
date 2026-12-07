@@ -1064,12 +1064,12 @@ export default function PositionSizerTab({
               <Table>
                 <TableHeader>
                   <TableRow className="border-b border-border hover:bg-transparent">
-                    <TableHead className="h-9 px-5 text-xs font-normal text-muted-foreground">Tranche</TableHead>
-                    <TableHead className="h-9 px-3 text-right text-xs font-normal text-muted-foreground">Clip size</TableHead>
-                    <TableHead className="h-9 px-3 text-right text-xs font-normal text-muted-foreground">Impact</TableHead>
-                    <TableHead className="h-9 px-3 text-xs font-normal text-muted-foreground">Route / RPC slot</TableHead>
-                    <TableHead className="h-9 px-3 text-xs font-normal text-muted-foreground">Status</TableHead>
-                    <TableHead className="h-9 px-5 text-right text-xs font-normal text-muted-foreground">Action</TableHead>
+                    <TableHead className="h-9 pl-4 pr-2 text-xs font-normal text-muted-foreground">Tranche</TableHead>
+                    <TableHead className="h-9 px-2 text-right text-xs font-normal text-muted-foreground">Clip size</TableHead>
+                    <TableHead className="h-9 px-2 text-right text-xs font-normal text-muted-foreground">Impact</TableHead>
+                    <TableHead className="h-9 px-2 text-xs font-normal text-muted-foreground">Route / slot</TableHead>
+                    <TableHead className="h-9 px-2 text-xs font-normal text-muted-foreground">Status</TableHead>
+                    <TableHead className="h-9 pl-2 pr-4 text-right text-xs font-normal text-muted-foreground">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1077,13 +1077,13 @@ export default function PositionSizerTab({
                     const isBusy = activeTrancheBusy === tranche.index;
                     return (
                       <TableRow key={tranche.index} className="border-b border-border/60 last:border-0">
-                        <TableCell className="px-5 py-2.5 font-mono text-xs text-foreground">
+                        <TableCell className="pl-4 pr-2 py-2.5 font-mono text-xs text-foreground">
                           Tranche {tranche.index + 1} / {tranches.length}
                         </TableCell>
-                        <TableCell className="px-3 py-2.5 text-right font-mono text-xs font-medium tabular-nums text-foreground">
+                        <TableCell className="px-2 py-2.5 text-right font-mono text-xs font-medium tabular-nums text-foreground">
                           {fmtUsd(tranche.clipUsd)}
                         </TableCell>
-                        <TableCell className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">
+                        <TableCell className="px-2 py-2.5 text-right font-mono text-xs tabular-nums">
                           {typeof tranche.priceImpactPct === 'number' ? (
                             <span className="text-signal-pos">
                               {tranche.priceImpactPct.toFixed(3)}% live
@@ -1094,19 +1094,19 @@ export default function PositionSizerTab({
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="px-3 py-2.5 font-mono text-xs text-muted-foreground">
+                        <TableCell className="px-2 py-2.5 font-mono text-xs text-muted-foreground">
                           {tranche.routeLabels && tranche.routeLabels.length > 0 ? (
                             <span className="text-foreground">
                               {tranche.routeLabels.slice(0, 2).join(' -> ')}
                               {tranche.simulationSlot
-                                ? ` (Slot #${tranche.simulationSlot.toLocaleString()})`
+                                ? ` (#${tranche.simulationSlot.toLocaleString()})`
                                 : ''}
                             </span>
                           ) : (
                             <span>Queued for Jupiter v1</span>
                           )}
                         </TableCell>
-                        <TableCell className="px-3 py-2.5 text-xs">
+                        <TableCell className="px-2 py-2.5 text-xs">
                           {tranche.status === 'FILLED' ? (
                             <span className="inline-flex items-center gap-1 font-medium text-signal-pos">
                               <Check className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -1118,7 +1118,7 @@ export default function PositionSizerTab({
                             <span className="text-muted-foreground">Ready</span>
                           )}
                         </TableCell>
-                        <TableCell className="px-5 py-2.5 text-right">
+                        <TableCell className="pl-2 pr-4 py-2.5 text-right">
                           {tranche.status === 'FILLED' && tranche.explorerUrl ? (
                             <a
                               href={tranche.explorerUrl}

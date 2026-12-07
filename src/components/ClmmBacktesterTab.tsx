@@ -216,7 +216,7 @@ export default function ClmmBacktesterTab({
   };
 
   return (
-    <section aria-label="CLMM range frontier" className="flex flex-col gap-6">
+    <section aria-label="CLMM range frontier" className="flex flex-col gap-5">
       {/* Open-Canvas Header + Control Toolbar */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -472,9 +472,9 @@ export default function ClmmBacktesterTab({
           </NumberFlowGroup>
 
           {/* Top Split: Spacious Rounded Cards */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">Spot OHLCV and active CLMM bounds</span>
                 <span className="font-mono text-[11px] tabular-nums text-signal-pos">
                   {rangePreset === 'full'
@@ -485,14 +485,14 @@ export default function ClmmBacktesterTab({
               <CandlestickChart
                 candles={candles}
                 loading={loading}
-                height={264}
+                height={216}
                 theme={theme}
                 priceLines={rangeLines}
               />
             </div>
 
             <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-              <div className="flex items-center justify-between border-b border-border px-5 py-3 text-xs text-muted-foreground">
+              <div className="flex items-center justify-between border-b border-border px-5 py-2.5 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">Portfolio value: CLMM vs 50/50 HODL</span>
                 <div className="flex items-center gap-3 font-mono text-[11px]">
                   <span className="text-signal-pos">LP + fees</span>
@@ -500,7 +500,7 @@ export default function ClmmBacktesterTab({
                   <span className="text-signal-warn">Ex-fees</span>
                 </div>
               </div>
-              <div className="h-[264px] w-full p-4">
+              <div className="h-[216px] w-full p-3.5">
                 <ChartContainer config={equityChartConfig} className="aspect-auto h-full w-full">
                   <LineChart
                     data={equityData}
@@ -564,17 +564,17 @@ export default function ClmmBacktesterTab({
           </div>
 
           {/* Bottom Split: 7-Band Optimal-Range Frontier Solver */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card lg:col-span-5">
-              <div className="flex items-center justify-between border-b border-border px-5 py-3 text-xs text-muted-foreground">
+              <div className="flex items-center justify-between border-b border-border px-5 py-2.5 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">7-band net LP vs HODL frontier ($)</span>
                 <span className="font-mono text-[11px]">Click bar or row to apply</span>
               </div>
-              <div className="h-[260px] w-full px-4 pt-4 pb-2">
+              <div className="h-[212px] w-full px-4 pt-3 pb-2">
                 <ChartContainer config={frontierChartConfig} className="aspect-auto h-full w-full">
                   <BarChart
                     data={frontier}
-                    margin={{ top: 10, right: 8, left: -6, bottom: 18 }}
+                    margin={{ top: 8, right: 8, left: -6, bottom: 8 }}
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                     <XAxis

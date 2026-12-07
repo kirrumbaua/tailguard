@@ -26,7 +26,7 @@
   --border: rgba(237, 237, 237, 0.08);
   --input: rgba(237, 237, 237, 0.12);
   --ring: rgba(237, 237, 237, 0.28);
-  --radius: 0.75rem;
+  --radius: 0.5rem;
 
   /* Toned, calibrated semantic data colors (zero neon) */
   --signal-pos: #4cc38a;
@@ -66,10 +66,10 @@
   --color-signal-neg: var(--signal-neg);
   --color-signal-warn: var(--signal-warn);
   --color-signal-vermilion: var(--signal-vermilion);
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
 }
 
 @layer base {
