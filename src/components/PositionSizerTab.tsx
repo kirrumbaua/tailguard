@@ -626,12 +626,12 @@ export default function PositionSizerTab({
             </div>
             <p className="text-[11px] leading-relaxed text-muted-foreground">
               {gateTriggered
-                ? `${fmtUsd(targetOrderUsd)} exceeds the ${fmtUsd(
+                ? `${fmtUsd(targetOrderUsd)} exceeds your ${fmtUsd(
                     safeClipUsd
-                  )} ${sizing.bindingConstraint.replace(
-                    '_',
-                    ' '
-                  )} cap. Splitting into ${tranches.length} x ${fmtUsd(
+                  )} ${sizing.bindingConstraint
+                    .replace('_CAP', '')
+                    .replace('_', ' ')
+                    .toLowerCase()} limit. Splitting into ${tranches.length} x ${fmtUsd(
                     tranches[0]?.clipUsd ?? safeClipUsd
                   )} cuts single-pool worst-case impact from ${singleShotImpactPct.toFixed(
                     2

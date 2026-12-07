@@ -1,81 +1,66 @@
 # TailGuard
 
 Live app: https://tailguard-gamma.vercel.app  
-60s demo: https://x.com/0xkakarotsh/status/2128697463615947163  
-Track: Superteam x CoinGecko Long Tail Hackathon (Trading & Financial Markets)
+Track: Superteam x CoinGecko Long Tail Hackathon (Trading and Financial Markets)
 
-Pre-trade slippage gate, position sizer, CLMM range solver, and wallet stress tool for long-tail Solana pools and tokenized equities (`xStocks`). Market prices, candles, logos, and Solana DEX data come from the [CoinGecko API](https://www.coingecko.com/en/api).
+Solana DEX risk terminal for auditing any token contract address, measuring live Jupiter impact ladders across clip sizes, executing split-tranche mainnet swaps, solving CLMM LP ranges, and stress-testing wallet exits. Market prices, candles, token logos, and Solana DEX data are powered by the [CoinGecko API](https://www.coingecko.com/en/api).
 
-## What it does
+## What It Does
 
-- **Market Risk:** Scans trending Solana pools, top 24h volume, new launches, and Solana `xStocks` (`NVDAx`, `TSLAx`, `AAPLx`, `SPYx`, `COINx`, `QQQx`). Scores each pool (`0` to `100`) on reserve depth, `$5K` slippage, orderflow balance, pool age/FDV ratio, and volatility, alongside 96H candlesticks.
-- **Execution & Gate:** Caps order size using the tightest of three limits (equity risk budget, 7D realized volatility, and pool reserve depth) with optional `1.5x` 14H ATR stops. Blocks oversized clips, plots entry and stop lines on the chart, simulates a real Jupiter mainnet swap (`VersionedTransaction v0`) via `/api/jupiter/swap-preview`, logs paper trades locally, and writes risk-plan receipts to Solana Devnet Memo.
-- **CLMM Frontier:** Replays concentrated liquidity fee accrual against impermanent loss on CoinGecko OHLCV across 7 bands (`±5%` to `Full`) and lets you apply the top-performing band in one click.
-- **Wallet Audit:** Reads any Solana mainnet base58 address over RPC (`@solana/web3.js`), prices SPL balances via CoinGecko, and computes instant exit slippage haircuts, historical `95%`/`99%` VaR and CVaR, a 30-day pairwise return correlation matrix, and joint SOL drawdown + TVL crunch stress scenarios.
+- **Market Risk and Paste Any Solana CA Audit:** Scans trending Solana pools, top 24h volume, new launches, and Solana `xStocks` (`NVDAx`, `TSLAx`, `AAPLx`, `SPYx`, `COINx`, `QQQx`), or paste any Solana token contract address (CA) or pool address to run an instant live liquidity audit. Scores each pool (`0` to `100`) across reserve depth, `$5K` slippage resilience, orderflow balance, pool maturity/FDV ratio, and volatility alongside 96H CoinGecko OHLCV candlesticks.
+- **Execution Desk (Live 4-Clip Jupiter Impact Ladder and Split-Tranche Execution):** Caps single-clip size using the tightest of three pre-trade limits (equity risk budget, 7D realized volatility, and pool reserve depth) with optional `1.5x` 14H ATR stop placement. Runs 4 parallel live Jupiter Swap v1 quotes (`$1K`, `$5K`, `$10K`, `$25K` in USDC or SOL) right above a 7D candlestick chart with plotted stop lines. Whenever a target order exceeds the safe single-clip cap, TailGuard automatically builds a **Mainnet Split-Tranche Queue** (`Tranche 1 / N` .. `Tranche N / N`) with real Phantom/Solflare Jupiter v0 execution plus zero-balance mainnet RPC simulation (`Slot`, DEX route, tx bytes, compute units, live impact).
+- **CLMM Frontier:** Replays concentrated liquidity fee accrual against impermanent loss on CoinGecko OHLCV across 7 bands (`+-5%` to `Full`) and lets traders apply the optimal range in one click.
+- **Wallet Audit:** Reads any Solana mainnet base58 address over RPC (`@solana/web3.js`), prices SPL holdings via CoinGecko, and computes instant exit slippage haircuts, historical `95%`/`99%` VaR and CVaR, a 30-day pairwise return correlation matrix, and joint SOL drawdown + DEX TVL crunch stress scenarios.
 
 ## Screenshots
 
-| Market Risk (`xStocks` + 96H Candles) | Execution Gate + Jupiter Swap Sim |
+| Market Risk Scanner and Paste Any CA Audit | Execution Desk (4-Clip Impact Ladder and Split-Tranche Queue) |
 |---|---|
-| ![Market Risk](docs/screenshots/01_scanner.png) | ![Execution and Risk Gate](docs/screenshots/02_position_sizer.png) |
+| ![TailGuard Market Risk](docs/screenshots/01_market_risk.png) | ![TailGuard Execution Desk](docs/screenshots/02_execution_desk.png) |
 
-| 7-Band CLMM Frontier | Wallet Audit (30D Correlation + Crash Stress) |
+| 7-Band CLMM Optimal-Range Frontier | Wallet Audit (30D Correlation and Stress Test) |
 |---|---|
-| ![CLMM Frontier](docs/screenshots/03_clmm_backtester.png) | ![Wallet Audit](docs/screenshots/04_wallet_risk.png) |
+| ![TailGuard CLMM Frontier](docs/screenshots/03_clmm_frontier.png) | ![TailGuard Wallet Audit](docs/screenshots/04_wallet_audit.png) |
 
-Light and dark themes toggle from the top bar ([dark theme screenshot](docs/screenshots/05_dark_mode.png)).
+## CoinGecko API Usage
 
-## CoinGecko API usage
-
-All requests go through server-side routes in [src/lib/coingecko.ts](src/lib/coingecko.ts) with TTL caching, in-flight deduplication, and stale-if-error fallback in [src/lib/cache.ts](src/lib/cache.ts).
-
-Supported auth modes via `.env.local`:
-- `COINGECKO_API_KEY`: uses `https://pro-api.coingecko.com/api/v3` (`x-cg-pro-api-key`) with automatic public fallback.
-- `COINGECKO_DEMO_API_KEY`: uses `x-cg-demo-api-key` for spot/market-chart endpoints alongside onchain pool endpoints.
-- No key set: falls back to public endpoints out of the box.
+All requests run through server-side Next.js route handlers in [src/lib/coingecko.ts](src/lib/coingecko.ts) with in-memory TTL caching, in-flight deduplication, stale-if-error fallback ([src/lib/cache.ts](src/lib/cache.ts)), and `Vercel-CDN-Cache-Control` edge caching (`s-maxage=30, stale-while-revalidate=60` on live pools and SOL overview, `s-maxage=60` on OHLCV).
 
 | Module | CoinGecko Endpoint | Purpose |
 |---|---|---|
-| Header & Sizing | `/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true` | Live SOL price and Jupiter lamport conversion |
-| Wallet Correlations & VaR | `/coins/{id}/market_chart?vs_currency=usd&days=30` | 30-day daily returns for beta, correlation matrix, and VaR/CVaR |
-| Pool Scanner & `xStocks` | `/onchain/networks/solana/{trending_pools,pools,new_pools}`, `/onchain/search/pools?network=solana` | Pool list, `xStocks` filtering, reserve depth, and token logos |
-| Candles, ATR & CLMM | `/onchain/networks/solana/pools/{address}/ohlcv/{hour,day}` | 96H/7D/30D candles, 14H ATR stops, volatility, and CLMM replay |
+| Header and Sizing | `/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true` | Live SOL price and Jupiter input sizing |
+| Wallet Correlations and VaR | `/coins/{id}/market_chart?vs_currency=usd&days=30` | 30-day daily returns for beta, correlation matrix, and VaR/CVaR |
+| Pool Scanner and Paste Any CA | `/onchain/networks/solana/{trending_pools,pools,new_pools}`, `/onchain/networks/solana/tokens/{ca}/pools`, `/onchain/search/pools` | Live pool feeds, exact Token CA lookup, `xStocks`, reserve depth, and logos |
+| Candles, ATR, and CLMM | `/onchain/networks/solana/pools/{address}/ohlcv/{hour,day}` | 96H/7D/30D candles, 14H ATR stops, volatility, and CLMM replay |
 | Wallet Pricing | `/onchain/networks/solana/tokens/multi/{mints}`, `/onchain/networks/solana/pools/multi/{pools}` | Batch SPL token pricing, logos, and primary pool TVL |
 
-## Solana integration
+## Solana and Jupiter Architecture
 
-- **Jupiter mainnet swap preview (`/api/jupiter/swap-preview`):** Calls `https://lite-api.jup.ag/swap/v1/swap` to build and simulate a `v0` transaction for the capped order size, returning tx byte length, compute unit limit, simulation slot, and live route impact.
-- **Mainnet wallet inspection (`/api/solana/wallet`):** Validates base58 addresses via `@solana/web3.js` (`getBalance` and `getParsedTokenAccountsByOwner`) to audit real holdings.
-- **Browser wallet connect (`src/lib/solanaWallet.ts`):** Connects Phantom or Solflare for one-click inspection and Devnet signing.
-- **Devnet Memo receipts (`/api/solana/devnet-attest`):** Writes a compact JSON risk plan to Solana's Memo program (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) on Devnet.
+- **Live 4-Clip Impact Ladder (`/api/jupiter/ladder`):** Runs 4 parallel Jupiter Swap v1 quotes (`$1K`, `$5K`, `$10K`, `$25K`) in USDC or SOL against any audited token mint.
+- **Mainnet Split-Tranche Swap Builder and Execution (`/api/jupiter/swap-preview`, `/api/solana/send`, `src/lib/solanaWallet.ts`):** Builds real Solana mainnet `VersionedTransaction (v0)` swaps for each safe tranche clip, signs and broadcasts via Phantom/Solflare with live Solscan confirmation links, and supports zero-balance mainnet RPC simulation (`Slot`, route labels, compute units, live impact) for unfunded or disconnected wallets.
+- **Mainnet Wallet Inspection (`/api/solana/wallet`):** Validates base58 addresses via `@solana/web3.js` (`getBalance` and `getParsedTokenAccountsByOwner`) to audit live holdings.
 
-## Stack & math
+## Stack and Quantitative Modules
 
 - Next.js 16 (App Router, TypeScript, Tailwind CSS v4), `shadcn/ui`, `@tanstack/react-table`, TradingView `lightweight-charts` v5, Recharts, `@solana/web3.js`, Vitest.
-- Quantitative logic lives in standalone TypeScript files under `src/lib/quant/`:
+- Standalone quantitative modules under `src/lib/quant/`:
   - `risk.ts`: constant-product impact `S / (TVL / 2 + S)`, inverse depth cap `(TVL / 2) * (maxImpact / (1 - maxImpact))`, 3-constraint sizing, and 5-factor `TailRisk` scoring.
-  - `clmm.ts`: Uniswap v3 liquidity `L` on `[Pa, Pb]`, out-of-range zero-fee enforcement, IL calculation, and 7-band sweep.
-  - `portfolio.ts`: historical `95%`/`99%` VaR and CVaR, SOL beta, HHI concentration, pairwise Pearson correlation (returns `null` instead of `0.00` when history is missing), and joint drawdown/TVL stress testing.
+  - `clmm.ts`: Uniswap v3 liquidity `L` on `[Pa, Pb]`, out-of-range zero-fee enforcement, impermanent loss calculation, and 7-band frontier sweep.
+  - `portfolio.ts`: historical `95%`/`99%` VaR and CVaR, SOL beta, HHI concentration, pairwise Pearson correlation, and joint drawdown/TVL stress testing.
 
-## Local setup
+## Local Setup
 
-```bash
+```powershell
 git clone https://github.com/kirrumbaua/tailguard.git
 cd tailguard
-npm install
-cp .env.example .env.local   # Optional: add COINGECKO_API_KEY
-npm test                     # Runs 8 Vitest unit tests
-npm run dev                  # http://localhost:3000
+npm.cmd install
+Copy-Item .env.example .env.local   # Optional: add COINGECKO_API_KEY
+npm.cmd test                        # Runs 8 Vitest unit tests
+npm.cmd run lint
+npm.cmd run build
+npm.cmd run dev                     # http://localhost:3000
 ```
 
-Build checks:
+## Attribution
 
-```bash
-npm run lint
-npm run build
-```
-
-## Notes
-
-- Paper execution, swap simulation, and Solana Devnet Memo receipts only. No mainnet transactions are signed or broadcast.
-- Market and DEX data powered by [CoinGecko API](https://www.coingecko.com/en/api).
+Market and Solana DEX data powered by [CoinGecko API](https://www.coingecko.com/en/api). Built by `@0xkakarotsh` (`kakarot.sh`).
