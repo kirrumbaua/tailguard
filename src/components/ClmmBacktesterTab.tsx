@@ -233,7 +233,7 @@ export default function ClmmBacktesterTab({
                 <SelectGroup>
                   {pools.map((p) => (
                     <SelectItem key={p.address} value={p.address} className="text-xs">
-                      {p.name} ({p.dex} · {fmtUsd(p.reserveUsd, true)})
+                      {p.name} ({p.dex}, {fmtUsd(p.reserveUsd, true)})
                     </SelectItem>
                   ))}
                 </SelectGroup>
@@ -368,8 +368,8 @@ export default function ClmmBacktesterTab({
           >
             <span>{backtest.verdict}</span>
             <span className="font-mono text-[11px] text-foreground">
-              Concentration {backtest.concentrationMultiplier}× · Bounds [
-              {fmtPrice(backtest.lowerPrice)} – {fmtPrice(backtest.upperPrice)}]
+              Concentration {backtest.concentrationMultiplier}x | Bounds [
+              {fmtPrice(backtest.lowerPrice)} to {fmtPrice(backtest.upperPrice)}]
             </span>
           </div>
 
@@ -377,7 +377,7 @@ export default function ClmmBacktesterTab({
           <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border lg:grid-cols-5 lg:divide-y-0">
             <div className="flex flex-col gap-0.5 px-4 py-3">
               <span className="text-xs text-muted-foreground">Time In Range</span>
-              <span className="font-serif text-2xl leading-none tabular-nums text-foreground">
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
                 {backtest.timeInRangePct.toFixed(1)}%
               </span>
               <span className="text-[11px] text-muted-foreground">
@@ -391,7 +391,7 @@ export default function ClmmBacktesterTab({
                 formula="Σ Vol_t × Fee × PoolShare × ConcMult × Overlap_t"
                 detail="Accrues strictly on candles overlapping [Pa, Pb]; concentration multiplier capped at 8×."
               />
-              <span className="font-serif text-2xl leading-none tabular-nums text-signal-pos">
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-pos">
                 +{fmtUsd(backtest.totalFeesUsd)}
               </span>
               <span className="text-[11px] text-muted-foreground">
@@ -402,10 +402,10 @@ export default function ClmmBacktesterTab({
             <div className="flex flex-col gap-0.5 px-4 py-3">
               <MetricTooltip
                 label="Impermanent Loss"
-                formula="IL = V_LP_exFees(P) − (x₀·P + y₀)"
+                formula="IL = V_LP_exFees(P) - (x0*P + y0)"
                 detail="Exact Uniswap v3 divergence against holding initial entry composition (always <= 0)."
               />
-              <span className="font-serif text-2xl leading-none tabular-nums text-signal-neg">
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-neg">
                 {fmtUsd(backtest.finalIlUsd)}
               </span>
               <span className="text-[11px] text-muted-foreground">
@@ -417,7 +417,7 @@ export default function ClmmBacktesterTab({
               <span className="text-xs text-muted-foreground">Net LP vs HODL</span>
               <span
                 className={cn(
-                  'font-serif text-2xl leading-none tabular-nums',
+                  'font-mono text-2xl font-bold leading-none tracking-tight tabular-nums',
                   backtest.netVsHodlUsd >= 0 ? 'text-signal-pos' : 'text-signal-neg'
                 )}
               >
@@ -431,7 +431,7 @@ export default function ClmmBacktesterTab({
 
             <div className="flex flex-col gap-0.5 px-4 py-3">
               <span className="text-xs text-muted-foreground">Max LP Drawdown</span>
-              <span className="font-serif text-2xl leading-none tabular-nums text-signal-warn">
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-warn">
                 -{backtest.maxDrawdownPct.toFixed(2)}%
               </span>
               <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -444,9 +444,9 @@ export default function ClmmBacktesterTab({
           <div className="grid grid-cols-1 divide-y divide-border border-b border-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
             <div className="flex flex-col">
               <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
-                <span>Spot OHLCV &amp; Active CLMM Bounds</span>
+                <span>Spot OHLCV and Active CLMM Bounds</span>
                 <span className="font-mono text-signal-pos">
-                  {rangePreset === 'full' ? 'Full Range [0, ∞)' : 'Dashed = Earning Band'}
+                  {rangePreset === 'full' ? 'Full Range [0, inf)' : 'Dashed = Earning Band'}
                 </span>
               </div>
               <CandlestickChart
@@ -462,9 +462,9 @@ export default function ClmmBacktesterTab({
               <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
                 <span>Portfolio Value: CLMM vs 50/50 HODL</span>
                 <div className="flex items-center gap-3 font-mono">
-                  <span className="text-signal-pos">— LP + Fees</span>
-                  <span className="text-foreground">— HODL</span>
-                  <span className="text-signal-warn">-- LP Ex-Fees</span>
+                  <span className="text-signal-pos">LP + Fees</span>
+                  <span className="text-foreground">HODL</span>
+                  <span className="text-signal-warn">LP Ex-Fees</span>
                 </div>
               </div>
               <div className="h-[270px] w-full p-3">
@@ -633,7 +633,7 @@ export default function ClmmBacktesterTab({
                               </span>
                             ) : (
                               <span className="font-mono text-[10px] text-muted-foreground">
-                                —
+                                --
                               </span>
                             )}
                           </TableCell>

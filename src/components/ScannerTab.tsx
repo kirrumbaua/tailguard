@@ -175,9 +175,11 @@ export default function ScannerTab({
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className="truncate">{p.dex}</span>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true" className="text-border">
+                    |
+                  </span>
                   <span translate="no" className="font-mono text-[10px]">
-                    {p.address.slice(0, 4)}…{p.address.slice(-4)}
+                    {p.address.slice(0, 4)}..{p.address.slice(-4)}
                   </span>
                 </div>
               </div>
@@ -265,11 +267,10 @@ export default function ScannerTab({
               <Badge
                 variant="outline"
                 className={cn(
-                  'gap-1.5 rounded-sm px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums',
+                  'rounded-sm px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums',
                   gm.badgeClass
                 )}
               >
-                <span className={cn('size-1.5 rounded-full', gm.dotClass)} />
                 <span>{r.score}</span>
               </Badge>
             </div>
@@ -294,7 +295,7 @@ export default function ScannerTab({
                 className="h-6 px-2 text-[11px]"
                 onClick={() => onGoToSizer(p)}
               >
-                Gate
+                Execute
               </Button>
               <Button
                 type="button"
@@ -325,14 +326,14 @@ export default function ScannerTab({
 
   return (
     <div className="flex flex-col border border-border bg-card">
-      {/* Swiss Hairline Telemetry Ribbon */}
+      {/* Hairline Telemetry Ribbon */}
       <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border md:grid-cols-4 md:divide-y-0">
         <div className="flex flex-col gap-0.5 px-4 py-3">
           <span className="text-xs text-muted-foreground">
             {mode === 'xstocks' ? 'Tokenized Equities (xStocks)' : 'Scanned Solana Pools'}
           </span>
           <div className="flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="font-serif text-2xl leading-none text-foreground">
+            <span className="text-2xl font-bold leading-none tracking-tight text-foreground">
               {pools.length}
             </span>
             <span className="text-xs text-muted-foreground">
@@ -347,7 +348,7 @@ export default function ScannerTab({
             detail="Higher score reflects deeper pool reserves and balanced flow; lower flags long-tail exit traps."
           />
           <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
-            <span className="font-serif text-2xl leading-none text-foreground">
+            <span className="text-2xl font-bold leading-none tracking-tight text-foreground">
               {summary.avgScore}
             </span>
             <span className="text-xs text-muted-foreground">/ 100</span>
@@ -358,7 +359,7 @@ export default function ScannerTab({
           <div className="flex items-baseline gap-2 font-mono tabular-nums">
             <span
               className={cn(
-                'font-serif text-2xl leading-none',
+                'text-2xl font-bold leading-none tracking-tight',
                 summary.shallowCount > 0 ? 'text-signal-neg' : 'text-foreground'
               )}
             >
@@ -374,7 +375,7 @@ export default function ScannerTab({
             detail="Worst-case single-pool constant-product impact bound when concentrated ticks thin out."
           />
           <div className="flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="font-serif text-2xl leading-none text-signal-warn">
+            <span className="text-2xl font-bold leading-none tracking-tight text-signal-warn">
               {summary.medianImpact5k.toFixed(2)}%
             </span>
             <span className="text-xs text-muted-foreground">single-pool bound</span>
@@ -443,7 +444,7 @@ export default function ScannerTab({
             e.preventDefault();
             onSearchSubmit(draftQuery);
           }}
-          className="flex flex-1 items-center gap-1.5 sm:max-w-sm"
+          className="flex flex-1 items-center gap-1.5 sm:max-w-md"
         >
           <div className="relative flex-1">
             <Search
@@ -451,18 +452,18 @@ export default function ScannerTab({
               className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
             />
             <Input
-              aria-label="Search Solana pool, token, or mint"
+              aria-label="Paste any Solana token CA, pool address, or ticker"
               name="pool-search"
               autoComplete="off"
               spellCheck={false}
               value={draftQuery}
               onChange={(e) => setDraftQuery(e.target.value)}
-              placeholder="Search symbol, xStock, or mint…"
-              className="h-7 bg-card pl-8 text-xs"
+              placeholder="Paste any Solana CA, pool, or ticker..."
+              className="h-7 bg-background pl-8 font-mono text-xs"
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm" className="h-7 px-2.5 text-xs">
-            Search
+          <Button type="submit" variant="secondary" size="sm" className="h-7 px-3 text-xs font-medium">
+            Audit CA
           </Button>
           {searchQuery ? (
             <Button
@@ -611,7 +612,7 @@ export default function ScannerTab({
                     <div className="flex flex-wrap items-center gap-2">
                       <h2
                         translate="no"
-                        className="truncate font-serif text-lg leading-none text-foreground"
+                        className="truncate text-base font-bold leading-none tracking-tight text-foreground"
                       >
                         {selectedPool.name}
                       </h2>
@@ -622,11 +623,10 @@ export default function ScannerTab({
                           gradeMeta(selectedPool.risk.grade).badgeClass
                         )}
                       >
-                        {selectedPool.risk.score}/100 ·{' '}
-                        {gradeMeta(selectedPool.risk.grade).label}
+                        {selectedPool.risk.score}/100 ({gradeMeta(selectedPool.risk.grade).label})
                       </Badge>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
                       <span className="font-medium text-foreground">
                         {fmtPrice(selectedPool.priceUsd)}
                       </span>
@@ -639,9 +639,13 @@ export default function ScannerTab({
                       >
                         {fmtPct(selectedPool.priceChangeH24Pct, true)}
                       </span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true" className="text-border">
+                        |
+                      </span>
                       <span>{selectedPool.dex}</span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true" className="text-border">
+                        |
+                      </span>
                       <span>
                         Age{' '}
                         {selectedPool.risk.ageHours >= 48
@@ -650,8 +654,10 @@ export default function ScannerTab({
                       </span>
                       {selectedPool.risk.fdvToTvlRatio > 0 ? (
                         <>
-                          <span aria-hidden="true">·</span>
-                          <span>FDV/TVL {selectedPool.risk.fdvToTvlRatio.toFixed(1)}×</span>
+                          <span aria-hidden="true" className="text-border">
+                            |
+                          </span>
+                          <span>FDV/TVL {selectedPool.risk.fdvToTvlRatio.toFixed(1)}x</span>
                         </>
                       ) : null}
                     </div>
@@ -677,7 +683,7 @@ export default function ScannerTab({
 
               <div className="border-b border-border">
                 <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-1.5 text-[11px] text-muted-foreground">
-                  <span>96H Spot Candles &amp; Volume (CoinGecko OHLCV)</span>
+                  <span>96H Spot Candles and Volume (CoinGecko OHLCV)</span>
                   <span className="font-mono">1H Interval</span>
                 </div>
                 <CandlestickChart
@@ -712,12 +718,12 @@ export default function ScannerTab({
                         max: 25,
                       },
                       {
-                        label: 'Orderflow Balance & Traders',
+                        label: 'Orderflow Balance and Traders',
                         val: selectedPool.risk.subScores.orderflowBalance,
                         max: 20,
                       },
                       {
-                        label: 'Pool Maturity & FDV Ratio',
+                        label: 'Pool Maturity and FDV Ratio',
                         val: selectedPool.risk.subScores.maturityAndFdv,
                         max: 15,
                       },
@@ -778,7 +784,7 @@ export default function ScannerTab({
                   <MetricTooltip
                     label="Single-Pool Tail Slippage Bound"
                     formula="Impact = S / (TVL/2 + S)"
-                    detail="Conservative single-pool worst-case impact. Compare against live Jupiter aggregated routing in Execution & Gate."
+                    detail="Conservative single-pool worst-case impact. Compare against live Jupiter aggregated routing in Execution Desk."
                   />
                   <div className="grid grid-cols-4 divide-x divide-border rounded-sm border border-border bg-background/60">
                     {[1_000, 5_000, 25_000, 100_000].map((size) => {
@@ -813,7 +819,7 @@ export default function ScannerTab({
                     size="sm"
                     onClick={() => onGoToSizer(selectedPool)}
                   >
-                    Open Execution Gate
+                    Open Execution Desk
                   </Button>
                   <Button
                     type="button"

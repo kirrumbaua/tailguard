@@ -15,14 +15,22 @@ export async function GET(req: NextRequest) {
     const q = searchParams.get('q') || '';
 
     const { pools, cached, stale } = await getSolanaPools(mode, q);
-    return NextResponse.json({
-      mode,
-      query: q,
-      count: pools.length,
-      cached,
-      stale,
-      pools,
-    });
+    return NextResponse.json(
+      {
+        mode,
+        query: q,
+        count: pools.length,
+        cached,
+        stale,
+        pools,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+          'Vercel-CDN-Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+        },
+      }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to fetch Solana pools' },

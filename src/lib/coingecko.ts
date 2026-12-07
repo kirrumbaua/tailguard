@@ -243,6 +243,42 @@ export async function getSolanaPools(
         return Array.from(byAddr.values()).sort((a, b) => b.volumeH24Usd - a.volumeH24Usd);
       }
 
+      const isSolanaAddress = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(cleanQ);
+      if (isSolanaAddress) {
+        try {
+          const tokenPools = await fetchOnchainJson<{
+            data?: RawPoolItem[];
+            included?: RawIncludedItem[];
+          }>(
+            `/networks/solana/tokens/${encodeURIComponent(
+              cleanQ
+            )}/pools?include=base_token,quote_token,dex&page=1`
+          );
+          if ((tokenPools.data || []).length > 0) {
+            const { tokens, dexes } = parseIncludedMap(tokenPools.included || []);
+            return (tokenPools.data || []).map((item) => normalizePool(item, tokens, dexes));
+          }
+        } catch {
+          // fall through to pool lookup / search if address is a pool address
+        }
+        try {
+          const singlePool = await fetchOnchainJson<{
+            data?: RawPoolItem;
+            included?: RawIncludedItem[];
+          }>(
+            `/networks/solana/pools/${encodeURIComponent(
+              cleanQ
+            )}?include=base_token,quote_token,dex`
+          );
+          if (singlePool.data) {
+            const { tokens, dexes } = parseIncludedMap(singlePool.included || []);
+            return [normalizePool(singlePool.data, tokens, dexes)];
+          }
+        } catch {
+          // fall through to search endpoint
+        }
+      }
+
       const path = cleanQ
         ? `/search/pools?query=${encodeURIComponent(cleanQ)}&network=solana&include=base_token,quote_token,dex&page=1`
         : mode === 'top'

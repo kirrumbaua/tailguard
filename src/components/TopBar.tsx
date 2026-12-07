@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink, Moon, Search, Sun, Wallet } from 'lucide-react';
+import { Moon, Search, Shield, Sun, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { fmtPct, fmtUsd } from '@/lib/format';
@@ -16,18 +16,17 @@ interface TopBarProps {
   onToggleTheme: () => void;
   solPriceUsd: number;
   solChange24hPct: number;
-  apiTier: string;
   walletAddress: string | null;
   connecting: boolean;
   onConnectWallet: () => void;
   onDisconnectWallet: () => void;
 }
 
-const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: 'scanner', label: 'Market Risk' },
-  { key: 'sizer', label: 'Execution & Gate' },
-  { key: 'clmm', label: 'CLMM Frontier' },
-  { key: 'wallet', label: 'Wallet Audit' },
+const TABS: Array<{ key: TabKey; label: string; shortLabel: string }> = [
+  { key: 'scanner', label: 'Market Risk', shortLabel: 'Pools' },
+  { key: 'sizer', label: 'Execution Desk', shortLabel: 'Execute' },
+  { key: 'clmm', label: 'CLMM Frontier', shortLabel: 'CLMM' },
+  { key: 'wallet', label: 'Wallet Audit', shortLabel: 'Wallet' },
 ];
 
 export default function TopBar({
@@ -38,36 +37,36 @@ export default function TopBar({
   onToggleTheme,
   solPriceUsd,
   solChange24hPct,
-  apiTier,
   walletAddress,
   connecting,
   onConnectWallet,
   onDisconnectWallet,
 }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-12 max-w-[1600px] items-center justify-between gap-4 px-4">
-        {/* Swiss Editorial Masthead + Inline Navigation */}
-        <div className="flex min-w-0 items-center gap-4">
-          <div className="flex shrink-0 items-center gap-2">
-            {/* Vermilion Swiss registration mark */}
-            <span
-              aria-hidden="true"
-              className="size-2.5 bg-signal-vermilion"
-            />
+    <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-md">
+      <div className="mx-auto flex h-12 max-w-[1600px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => onSelectTab('scanner')}
+            className="flex shrink-0 cursor-pointer items-center gap-2 outline-none"
+          >
+            <span className="flex size-6 items-center justify-center rounded-md border border-signal-pos/35 bg-signal-pos/10 text-signal-pos">
+              <Shield className="size-3.5" aria-hidden="true" />
+            </span>
             <span
               translate="no"
-              className="font-serif text-xl leading-none tracking-tight text-foreground"
+              className="text-[15px] font-bold tracking-[-0.03em] text-foreground sm:text-base"
             >
               TailGuard
             </span>
-          </div>
+          </button>
 
           <Separator orientation="vertical" className="hidden h-4 md:block" />
 
           <nav
             aria-label="Workspace modules"
-            className="flex items-center gap-1 overflow-x-auto"
+            className="flex min-w-0 items-center gap-0.5 overflow-x-auto sm:gap-1"
           >
             {TABS.map((tab) => {
               const active = activeTab === tab.key;
@@ -78,47 +77,41 @@ export default function TopBar({
                   onClick={() => onSelectTab(tab.key)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative whitespace-nowrap px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                    'relative cursor-pointer whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:px-2.5 sm:py-1.5 sm:text-xs',
                     active
-                      ? 'text-foreground'
+                      ? 'bg-secondary text-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  {tab.label}
-                  {active ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-2 -bottom-[9px] h-[2px] bg-signal-vermilion"
-                    />
-                  ) : null}
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
                 </button>
               );
             })}
           </nav>
         </div>
 
-        {/* Right Utility Cluster */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onOpenCommand}
-            className="hidden h-7 gap-2 px-2.5 text-xs text-muted-foreground lg:inline-flex"
+            className="hidden h-8 gap-2 border-border bg-card px-2.5 text-xs text-muted-foreground hover:text-foreground lg:inline-flex"
           >
             <Search data-icon="inline-start" aria-hidden="true" />
-            <span>Jump to pool…</span>
-            <kbd className="rounded-sm border border-border bg-secondary px-1 font-mono text-[10px] text-muted-foreground">
-              ⌘&nbsp;K
+            <span>Jump to pool or CA</span>
+            <kbd className="rounded border border-border bg-secondary px-1 font-mono text-[10px] text-muted-foreground">
+              K
             </kbd>
           </Button>
 
-          <div className="hidden items-center gap-1.5 rounded-sm border border-border bg-card px-2.5 py-1 font-mono text-xs tabular-nums sm:flex">
+          <div className="hidden items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-xs tabular-nums md:flex">
             <span translate="no" className="text-muted-foreground">
               SOL
             </span>
             <span className="font-medium text-foreground">
-              {solPriceUsd > 0 ? fmtUsd(solPriceUsd) : '—'}
+              {solPriceUsd > 0 ? fmtUsd(solPriceUsd) : '--'}
             </span>
             {solPriceUsd > 0 ? (
               <span
@@ -131,35 +124,21 @@ export default function TopBar({
             ) : null}
           </div>
 
-          <a
-            href="https://www.coingecko.com/en/api"
-            target="_blank"
-            rel="noreferrer"
-            className="hidden items-center gap-1.5 rounded-sm border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground xl:inline-flex"
-          >
-            <span>CoinGecko</span>
-            <span className="font-mono text-[10px] text-foreground">{apiTier}</span>
-            <ExternalLink className="size-3" aria-hidden="true" />
-          </a>
-
           <Button
             type="button"
             variant="outline"
             size="sm"
             aria-label={
-              theme === 'light' ? 'Switch to dark ink mode' : 'Switch to archival paper mode'
+              theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
             }
             onClick={onToggleTheme}
-            className="h-7 gap-1.5 px-2 text-xs"
+            className="hidden h-8 w-8 border-border bg-card p-0 text-muted-foreground hover:text-foreground sm:inline-flex"
           >
-            {theme === 'light' ? (
-              <Moon data-icon="inline-start" aria-hidden="true" />
+            {theme === 'dark' ? (
+              <Sun className="size-3.5" aria-hidden="true" />
             ) : (
-              <Sun data-icon="inline-start" aria-hidden="true" />
+              <Moon className="size-3.5" aria-hidden="true" />
             )}
-            <span className="hidden sm:inline">
-              {theme === 'light' ? 'Ink' : 'Paper'}
-            </span>
           </Button>
 
           {walletAddress ? (
@@ -168,11 +147,11 @@ export default function TopBar({
               variant="secondary"
               size="sm"
               onClick={onDisconnectWallet}
-              className="h-7 font-mono text-xs"
+              className="h-8 gap-1.5 border border-signal-pos/30 bg-signal-pos/10 px-2.5 font-mono text-[11px] text-signal-pos hover:bg-signal-pos/15 sm:text-xs"
             >
-              <Wallet data-icon="inline-start" aria-hidden="true" />
+              <Wallet className="size-3.5" aria-hidden="true" />
               <span translate="no">
-                {walletAddress.slice(0, 4)}…{walletAddress.slice(-4)}
+                {walletAddress.slice(0, 4)}..{walletAddress.slice(-4)}
               </span>
             </Button>
           ) : (
@@ -181,10 +160,13 @@ export default function TopBar({
               size="sm"
               disabled={connecting}
               onClick={onConnectWallet}
-              className="h-7 text-xs"
+              className="h-8 gap-1.5 px-2.5 text-[11px] font-semibold sm:px-3 sm:text-xs"
             >
-              <Wallet data-icon="inline-start" aria-hidden="true" />
-              <span>{connecting ? 'Connecting…' : 'Connect Wallet'}</span>
+              <Wallet className="size-3.5" aria-hidden="true" />
+              <span className="sm:hidden">{connecting ? '...' : 'Wallet'}</span>
+              <span className="hidden sm:inline">
+                {connecting ? 'Connecting...' : 'Connect Wallet'}
+              </span>
             </Button>
           )}
         </div>

@@ -12,16 +12,15 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ScoredPool } from '@/lib/coingecko';
 import { useSolanaWallet } from '@/lib/solanaWallet';
 
-const THEME_STORAGE_KEY = 'tailguard_theme_v3';
+const THEME_STORAGE_KEY = 'tailguard_theme_v4';
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('scanner');
   const [commandOpen, setCommandOpen] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
 
   const [solPriceUsd, setSolPriceUsd] = useState(0);
   const [solChange24hPct, setSolChange24hPct] = useState(0);
-  const [apiTier, setApiTier] = useState('PUBLIC');
 
   const [mode, setMode] = useState<PoolFeedMode>('trending');
   const [searchQuery, setSearchQuery] = useState('');
@@ -35,6 +34,7 @@ export default function HomePage() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.classList.toggle('light', theme === 'light');
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -48,7 +48,6 @@ export default function HomePage() {
       .then((d) => {
         if (typeof d.solPriceUsd === 'number') setSolPriceUsd(d.solPriceUsd);
         if (typeof d.solChange24hPct === 'number') setSolChange24hPct(d.solChange24hPct);
-        if (d.tier) setApiTier(String(d.tier));
       })
       .catch(() => {
         // non-fatal
@@ -119,7 +118,7 @@ export default function HomePage() {
     const res = await wallet.connect();
     if (!res.ok) {
       setWalletNotice(
-        `${res.reason}. You can still inspect any mainnet address, simulate Jupiter swaps, or attest on Devnet.`
+        `${res.reason}. You can still audit any Solana contract, inspect the live Jupiter impact ladder, and run mainnet swap simulations.`
       );
       setTimeout(() => setWalletNotice(null), 5000);
     }
@@ -135,7 +134,6 @@ export default function HomePage() {
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
         solPriceUsd={solPriceUsd}
         solChange24hPct={solChange24hPct}
-        apiTier={apiTier}
         walletAddress={wallet.address}
         connecting={wallet.connecting}
         onConnectWallet={handleConnectWallet}
@@ -202,7 +200,8 @@ export default function HomePage() {
             walletAddress={wallet.address}
             theme={theme}
             onSelectPool={(p) => setSelectedPoolAddress(p.address)}
-            onSignDevnetMemo={wallet.signDevnetMemo}
+            onConnectWallet={handleConnectWallet}
+            onExecuteSwap={wallet.executeSwapTransaction}
           />
         ) : null}
 

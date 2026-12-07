@@ -344,7 +344,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
           <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border lg:grid-cols-5 lg:divide-y-0">
             <div className="flex flex-col gap-0.5 px-4 py-3">
               <span className="text-xs text-muted-foreground">Audited Portfolio</span>
-              <span className="font-serif text-2xl leading-none tabular-nums text-foreground">
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
                 {fmtUsd(metrics.totalValueUsd)}
               </span>
               <span translate="no" className="truncate font-mono text-[11px] text-muted-foreground">
@@ -358,7 +358,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 formula="Σ V_i × [V_i / (TVL_i/2 + V_i)]"
                 detail="Immediate AMM price-impact loss if every non-stable position were market-sold simultaneously."
               />
-              <span className="font-serif text-2xl leading-none tabular-nums text-signal-warn">
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-warn">
                 -{fmtUsd(metrics.totalExitHaircutUsd)}
               </span>
               <span className="text-[11px] text-muted-foreground">
@@ -372,7 +372,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 formula="CVaR₉₅ = E[−R_p | −R_p ≥ VaR₉₅]"
                 detail="Historical 30-day portfolio daily Value-at-Risk and Expected Shortfall."
               />
-              <span className="font-serif text-2xl leading-none tabular-nums text-signal-neg">
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-neg">
                 -{metrics.var95Pct.toFixed(2)}% / -{metrics.cvar95Pct.toFixed(2)}%
               </span>
               <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -386,8 +386,8 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 formula="β = Cov(R_p, R_SOL) / Var(R_SOL)"
                 detail="Weighted sensitivity to SOL daily returns over the past 30 days."
               />
-              <span className="font-serif text-2xl leading-none tabular-nums text-foreground">
-                {metrics.solBeta.toFixed(2)}×
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
+                {metrics.solBeta.toFixed(2)}x
               </span>
               <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                 Ann. Vol {metrics.annualizedVolPct.toFixed(1)}%
@@ -400,7 +400,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 formula="HHI = Σ w_i²  (0 = dispersed, 1 = single asset)"
                 detail="Herfindahl-Hirschman Index measuring weight concentration risk."
               />
-              <span className="font-serif text-2xl leading-none tabular-nums text-foreground">
+              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
                 {metrics.hhiConcentration.toFixed(3)}
               </span>
               <span className="text-[11px] text-muted-foreground">
@@ -413,10 +413,10 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
           <div className="border-b border-border">
             <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2">
               <h2 className="text-xs font-semibold text-foreground">
-                Holdings &amp; Liquidation Depth
+                Holdings and Liquidation Depth
               </h2>
               <span className="text-[11px] text-muted-foreground">
-                Live Solana RPC balances · CoinGecko tokens/multi &amp; 30D history
+                Live Solana RPC balances | CoinGecko tokens/multi and 30D history
               </span>
             </div>
             <div className="overflow-x-auto">
@@ -501,8 +501,8 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               <div className="flex items-center justify-between">
                 <MetricTooltip
                   label="30-Day Pairwise Return Correlation"
-                  formula="ρ(X,Y) = Cov(R_x, R_y) / (σ_x · σ_y)"
-                  detail="Computed from CoinGecko 30D daily closes. Cells show — when an asset lacks sufficient history."
+                  formula="rho(X,Y) = Cov(R_x, R_y) / (sigma_x * sigma_y)"
+                  detail="Computed from CoinGecko 30D daily closes. Cells show -- when an asset lacks sufficient history."
                 />
                 <span className="text-[11px] text-muted-foreground">
                   &gt;0.75 flags correlated drawdown overlap
@@ -549,7 +549,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                                 corrCellClass(val, i === j)
                               )}
                             >
-                              {val === null ? '—' : val.toFixed(2)}
+                              {val === null ? '--' : val.toFixed(2)}
                             </td>
                           ))}
                         </tr>
@@ -563,7 +563,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
             <div className="flex flex-col gap-4 p-4 lg:col-span-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-semibold text-foreground">
-                  Joint Drawdown &amp; Liquidity Crunch Stress Test
+                  Joint Drawdown and Liquidity Crunch Stress Test
                 </h2>
               </div>
 

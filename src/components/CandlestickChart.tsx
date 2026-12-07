@@ -69,12 +69,12 @@ export default function CandlestickChart({
     const { precision, minMove } = inferPrecision(unique);
     const isDark = theme === 'dark';
 
-    const bg = isDark ? '#121210' : '#faf8f4';
-    const textColor = isDark ? '#9a958b' : '#5c5852';
-    const gridColor = isDark ? '#1e1d1a' : '#eae5da';
-    const borderColor = isDark ? '#2a2824' : '#d8d2c5';
-    const upColor = isDark ? '#22c55e' : '#0b6e47';
-    const downColor = isDark ? '#f05246' : '#c92a1d';
+    const bg = isDark ? '#0f1115' : '#ffffff';
+    const textColor = isDark ? '#8f98a6' : '#64748b';
+    const gridColor = isDark ? '#181c24' : '#f1f5f9';
+    const borderColor = isDark ? '#20242d' : '#e2e8f0';
+    const upColor = isDark ? '#22c55e' : '#15803d';
+    const downColor = isDark ? '#ef4444' : '#dc2626';
 
     const chart = createChart(el, {
       width: el.clientWidth,

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Mono, Instrument_Serif, Plus_Jakarta_Sans } from 'next/font/google';
+import { IBM_Plex_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
@@ -7,13 +7,6 @@ const jakarta = Plus_Jakarta_Sans({
   variable: '--font-jakarta',
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
-  display: 'swap',
-});
-
-const instrumentSerif = Instrument_Serif({
-  variable: '--font-instrument-serif',
-  subsets: ['latin'],
-  weight: ['400'],
   display: 'swap',
 });
 
@@ -25,15 +18,15 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'TailGuard — Solana Liquidity, Sizing & CLMM Risk Ledger',
+  title: 'TailGuard | Solana Liquidity, Split-Tranche Execution and Risk Terminal',
   description:
-    'Swiss editorial quantitative risk ledger for Solana long-tail DEX pools, xStocks, slippage-capped Jupiter execution, CLMM frontier optimization, and wallet stress testing powered by CoinGecko API.',
+    'Live Solana DEX risk terminal for auditing any token contract, measuring live Jupiter impact ladders, executing split-tranche swaps, modeling CLMM bands, and stress-testing wallet exits with CoinGecko data.',
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f4f1ea' },
-    { media: '(prefers-color-scheme: dark)', color: '#0b0b0a' },
+    { media: '(prefers-color-scheme: dark)', color: '#08090c' },
+    { media: '(prefers-color-scheme: light)', color: '#f8fafc' },
   ],
 };
 
@@ -45,7 +38,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${instrumentSerif.variable} ${ibmPlexMono.variable} h-full`}
+      className={`${jakarta.variable} ${ibmPlexMono.variable} dark h-full`}
     >
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <TooltipProvider delayDuration={150}>{children}</TooltipProvider>

@@ -168,7 +168,7 @@ export function simulateClmmPosition(
   if (netVsHodlUsd >= 0 && timeInRangePct >= 65) {
     verdict = `Fee-positive LP (+$${netVsHodlUsd.toFixed(2)} vs HODL): fees outweighed $${Math.abs(finalIlUsd).toFixed(2)} IL with ${timeInRangePct.toFixed(0)}% time in range.`;
   } else if (netVsHodlUsd >= 0) {
-    verdict = `Net beat HODL by +$${netVsHodlUsd.toFixed(2)}, but only ${timeInRangePct.toFixed(0)}% time in range — widen range to reduce rebalance drag.`;
+    verdict = `Net beat HODL by +$${netVsHodlUsd.toFixed(2)}, but only ${timeInRangePct.toFixed(0)}% time in range; widen range to reduce rebalance drag.`;
   } else {
     verdict = `IL trap (-$${Math.abs(netVsHodlUsd).toFixed(2)} vs HODL): $${Math.abs(finalIlUsd).toFixed(2)} IL exceeded $${cumulativeFeesUsd.toFixed(2)} fees (${timeInRangePct.toFixed(0)}% in range).`;
   }

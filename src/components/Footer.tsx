@@ -5,12 +5,14 @@ export default function Footer() {
     <footer className="mt-auto border-t border-border bg-background py-3 text-xs text-muted-foreground">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span translate="no" className="font-medium text-foreground">
+          <span translate="no" className="font-semibold text-foreground">
             TailGuard
           </span>
-          <span aria-hidden="true">/</span>
+          <span aria-hidden="true" className="text-border">
+            |
+          </span>
           <span>
-            Market &amp; Solana DEX data powered by{' '}
+            Solana market and DEX data powered by{' '}
             <a
               href="https://www.coingecko.com/en/api"
               target="_blank"
@@ -22,7 +24,7 @@ export default function Footer() {
           </span>
         </div>
         <div className="font-mono text-[11px] text-muted-foreground">
-          Paper execution &amp; Solana Devnet Memo attestations · Mainnet read-only RPC
+          Mainnet Jupiter Swap v1 routing and Solana RPC verification
         </div>
       </div>
     </footer>

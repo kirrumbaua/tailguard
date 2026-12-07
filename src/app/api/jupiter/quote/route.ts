@@ -49,14 +49,22 @@ export async function GET(req: NextRequest) {
       new Set((data.routePlan || []).map((r) => r.swapInfo?.label).filter(Boolean))
     );
 
-    return NextResponse.json({
-      cached,
-      inAmount: data.inAmount,
-      outAmount: data.outAmount,
-      priceImpactPct: Number(data.priceImpactPct || 0) * 100, // convert fraction to %
-      slippageBps: data.slippageBps ?? slippageBps,
-      routeLabels,
-    });
+    return NextResponse.json(
+      {
+        cached,
+        inAmount: data.inAmount,
+        outAmount: data.outAmount,
+        priceImpactPct: Number(data.priceImpactPct || 0) * 100, // convert fraction to %
+        slippageBps: data.slippageBps ?? slippageBps,
+        routeLabels,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30',
+          'Vercel-CDN-Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30',
+        },
+      }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Jupiter quote unavailable for this route' },

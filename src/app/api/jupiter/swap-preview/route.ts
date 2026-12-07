@@ -38,15 +38,16 @@ export async function POST(req: NextRequest) {
       userPublicKey?: string;
     };
 
-    const inputMint = body.inputMint || SOL_MINT;
+    const inputMint = (body.inputMint || SOL_MINT).trim();
     const outputMint = (body.outputMint || '').trim();
-    const amount = String(Math.max(1_000_000, Math.round(Number(body.amountLamports || 0))));
+    const minAmount = inputMint === SOL_MINT ? 1_000_000 : 100_000;
+    const amount = String(Math.max(minAmount, Math.round(Number(body.amountLamports || 0))));
     const slippageBps = Math.min(5000, Math.max(10, Math.round(Number(body.slippageBps || 100))));
     const userPublicKey = (body.userPublicKey || '').trim() || FALLBACK_SIM_WALLET;
 
     if (!outputMint || outputMint === inputMint) {
       return NextResponse.json(
-        { error: 'Valid non-SOL outputMint is required for swap simulation' },
+        { error: 'Valid target outputMint different from inputMint is required' },
         { status: 400 }
       );
     }

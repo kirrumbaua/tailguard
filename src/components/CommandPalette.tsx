@@ -66,13 +66,13 @@ export default function CommandPalette({
               <CommandShortcut>1</CommandShortcut>
             </CommandItem>
             <CommandItem
-              value="execution sizing paper desk"
+              value="execution desk split tranche jupiter"
               onSelect={() => {
                 onSwitchTab('sizer');
                 onOpenChange(false);
               }}
             >
-              <span>Execution &amp; Position Sizer</span>
+              <span>Execution Desk and Split-Tranche Router</span>
               <CommandShortcut>2</CommandShortcut>
             </CommandItem>
             <CommandItem
@@ -92,7 +92,7 @@ export default function CommandPalette({
                 onOpenChange(false);
               }}
             >
-              <span>Wallet Audit &amp; Stress Test</span>
+              <span>Wallet Audit and Stress Test</span>
               <CommandShortcut>4</CommandShortcut>
             </CommandItem>
           </CommandGroup>
