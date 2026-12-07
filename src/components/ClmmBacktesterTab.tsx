@@ -17,7 +17,6 @@ import {
 import CandlestickChart, { ChartPriceLine } from '@/components/CandlestickChart';
 import { MetricTooltip } from '@/components/MetricTooltip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -156,7 +155,7 @@ export default function ClmmBacktesterTab({
 
   const rangeLines = useMemo<ChartPriceLine[]>(() => {
     if (!backtest || rangePreset === 'full') return [];
-    const bandColor = theme === 'dark' ? '#22c55e' : '#0b6e47';
+    const bandColor = '#4cc38a';
     return [
       {
         price: backtest.upperPrice,
@@ -171,7 +170,7 @@ export default function ClmmBacktesterTab({
         style: 'dashed',
       },
     ];
-  }, [backtest, rangePreset, theme]);
+  }, [backtest, rangePreset]);
 
   const equityData = useMemo(() => {
     if (!backtest) return [];
@@ -196,25 +195,25 @@ export default function ClmmBacktesterTab({
     );
   }
 
-  const isDark = theme === 'dark';
-  const gridStroke = isDark ? '#22201d' : '#e5e0d5';
-  const axisStroke = isDark ? '#9a958b' : '#5c5852';
+  const gridStroke = 'rgba(237, 237, 237, 0.06)';
+  const axisStroke = '#8a8a93';
   const tooltipStyle = {
-    backgroundColor: isDark ? '#171715' : '#ffffff',
-    borderColor: isDark ? '#2a2824' : '#d8d2c5',
-    color: isDark ? '#f3efe6' : '#141311',
+    backgroundColor: '#17171a',
+    borderColor: 'rgba(237, 237, 237, 0.12)',
+    color: '#ededed',
+    borderRadius: '8px',
     fontSize: '12px',
-    fontFamily: 'var(--font-ibm-plex-mono), monospace',
+    fontFamily: 'var(--font-geist-mono), monospace',
   };
 
   return (
-    <div className="flex flex-col border border-border bg-card">
-      {/* Control Toolbar */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border bg-muted/40 px-4 py-3">
+    <section aria-label="CLMM range frontier" className="flex flex-col gap-6">
+      {/* Open-Canvas Header + Control Toolbar */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="clmm-pool-select" className="text-[11px] text-muted-foreground">
-              Solana Pool
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="clmm-pool-select" className="text-xs text-muted-foreground">
+              Solana pool
             </Label>
             <Select
               value={pool.address}
@@ -357,96 +356,95 @@ export default function ClmmBacktesterTab({
         </div>
       ) : backtest ? (
         <>
-          {/* Direct Quantitative Verdict Strip */}
-          <div
-            className={cn(
-              'flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-xs font-medium',
-              backtest.netVsHodlUsd >= 0
-                ? 'bg-signal-pos/10 text-signal-pos'
-                : 'bg-signal-neg/10 text-signal-neg'
-            )}
-          >
-            <span>{backtest.verdict}</span>
-            <span className="font-mono text-[11px] text-foreground">
-              Concentration {backtest.concentrationMultiplier}x | Bounds [
+          {/* Quiet Verdict Summary + Hairline Stat Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span
+              className={cn(
+                'font-medium',
+                backtest.netVsHodlUsd >= 0 ? 'text-signal-pos' : 'text-signal-neg'
+              )}
+            >
+              {backtest.verdict}
+            </span>
+            <span className="font-mono text-xs text-muted-foreground">
+              Concentration {backtest.concentrationMultiplier}x / Bounds [
               {fmtPrice(backtest.lowerPrice)} to {fmtPrice(backtest.upperPrice)}]
             </span>
           </div>
 
-          {/* 5-Metric Hairline Telemetry Ribbon */}
-          <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border lg:grid-cols-5 lg:divide-y-0">
-            <div className="flex flex-col gap-0.5 px-4 py-3">
-              <span className="text-xs text-muted-foreground">Time In Range</span>
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
+          <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 lg:grid-cols-5 lg:divide-x lg:divide-border">
+            <div className="flex flex-col gap-1 lg:pr-5">
+              <span className="text-xs text-muted-foreground">Time in range</span>
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
                 {backtest.timeInRangePct.toFixed(1)}%
               </span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {candles.length} CoinGecko candles
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 px-4 py-3">
+            <div className="flex flex-col gap-1 lg:px-5">
               <MetricTooltip
-                label="Estimated Gross Fees"
+                label="Estimated gross fees"
                 formula="Σ Vol_t × Fee × PoolShare × ConcMult × Overlap_t"
-                detail="Accrues strictly on candles overlapping [Pa, Pb]; concentration multiplier capped at 8×."
+                detail="Accrues strictly on candles overlapping [Pa, Pb]; concentration multiplier capped at 8x."
               />
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-pos">
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-pos">
                 +{fmtUsd(backtest.totalFeesUsd)}
               </span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Share {(backtest.poolShareUsed * 100).toFixed(2)}% of TVL
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 px-4 py-3">
+            <div className="flex flex-col gap-1 lg:px-5">
               <MetricTooltip
-                label="Impermanent Loss"
+                label="Impermanent loss"
                 formula="IL = V_LP_exFees(P) - (x0*P + y0)"
                 detail="Exact Uniswap v3 divergence against holding initial entry composition (always <= 0)."
               />
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-neg">
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-neg">
                 {fmtUsd(backtest.finalIlUsd)}
               </span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {backtest.finalIlPct.toFixed(2)}% vs HODL
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 px-4 py-3">
+            <div className="flex flex-col gap-1 lg:px-5">
               <span className="text-xs text-muted-foreground">Net LP vs HODL</span>
               <span
                 className={cn(
-                  'font-mono text-2xl font-bold leading-none tracking-tight tabular-nums',
+                  'font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums',
                   backtest.netVsHodlUsd >= 0 ? 'text-signal-pos' : 'text-signal-neg'
                 )}
               >
                 {backtest.netVsHodlUsd >= 0 ? '+' : ''}
                 {fmtUsd(backtest.netVsHodlUsd)}
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
                 {fmtUsd(backtest.finalLpTotalUsd)} vs {fmtUsd(backtest.finalHodlUsd)}
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 px-4 py-3">
-              <span className="text-xs text-muted-foreground">Max LP Drawdown</span>
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-warn">
+            <div className="flex flex-col gap-1 lg:pl-5">
+              <span className="text-xs text-muted-foreground">Max LP drawdown</span>
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-warn">
                 -{backtest.maxDrawdownPct.toFixed(2)}%
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
                 Net ROI {backtest.netReturnPct.toFixed(2)}%
               </span>
             </div>
           </div>
 
-          {/* Top Split: TradingView OHLCV with Active Bounds + Equity Curve */}
-          <div className="grid grid-cols-1 divide-y divide-border border-b border-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-            <div className="flex flex-col">
-              <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
-                <span>Spot OHLCV and Active CLMM Bounds</span>
-                <span className="font-mono text-signal-pos">
-                  {rangePreset === 'full' ? 'Full Range [0, inf)' : 'Dashed = Earning Band'}
+          {/* Top Split: Spacious Rounded Cards */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Spot OHLCV and active CLMM bounds</span>
+                <span className="font-mono text-[11px] text-signal-pos">
+                  {rangePreset === 'full' ? 'Full range [0, inf)' : 'Dashed = earning band'}
                 </span>
               </div>
               <CandlestickChart
@@ -458,16 +456,16 @@ export default function ClmmBacktesterTab({
               />
             </div>
 
-            <div className="flex flex-col">
-              <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
-                <span>Portfolio Value: CLMM vs 50/50 HODL</span>
-                <div className="flex items-center gap-3 font-mono">
-                  <span className="text-signal-pos">LP + Fees</span>
+            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Portfolio value: CLMM vs 50/50 HODL</span>
+                <div className="flex items-center gap-3 font-mono text-[11px]">
+                  <span className="text-signal-pos">LP + fees</span>
                   <span className="text-foreground">HODL</span>
-                  <span className="text-signal-warn">LP Ex-Fees</span>
+                  <span className="text-signal-warn">Ex-fees</span>
                 </div>
               </div>
-              <div className="h-[270px] w-full p-3">
+              <div className="h-[270px] w-full p-4">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={equityData}>
                     <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
@@ -490,7 +488,7 @@ export default function ClmmBacktesterTab({
                       type="monotone"
                       dataKey="lpTotalUsd"
                       name="CLMM + Fees ($)"
-                      stroke={isDark ? '#22c55e' : '#0b6e47'}
+                      stroke="#4cc38a"
                       strokeWidth={2}
                       dot={false}
                     />
@@ -498,7 +496,7 @@ export default function ClmmBacktesterTab({
                       type="monotone"
                       dataKey="hodlUsd"
                       name="50/50 HODL ($)"
-                      stroke={isDark ? '#f3efe6' : '#141311'}
+                      stroke="#ededed"
                       strokeWidth={1.5}
                       dot={false}
                     />
@@ -506,7 +504,7 @@ export default function ClmmBacktesterTab({
                       type="monotone"
                       dataKey="lpNoFeesUsd"
                       name="LP Ex-Fees ($)"
-                      stroke={isDark ? '#eab308' : '#9a5508'}
+                      stroke="#d99b43"
                       strokeDasharray="4 4"
                       strokeWidth={1.25}
                       dot={false}
@@ -518,13 +516,13 @@ export default function ClmmBacktesterTab({
           </div>
 
           {/* Bottom Split: 7-Band Optimal-Range Frontier Solver */}
-          <div className="grid grid-cols-1 divide-y divide-border lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            <div className="flex flex-col lg:col-span-5">
-              <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
-                <span>7-Band Net LP vs HODL Frontier ($)</span>
-                <span className="font-mono">Click table row to apply</span>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card lg:col-span-5">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">7-band net LP vs HODL frontier ($)</span>
+                <span className="font-mono text-[11px]">Click row to apply</span>
               </div>
-              <div className="h-[220px] w-full p-3">
+              <div className="h-[230px] w-full p-4">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={frontier}>
                     <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
@@ -540,22 +538,14 @@ export default function ClmmBacktesterTab({
                       tickLine={false}
                       tickFormatter={(v) => `$${Math.round(v)}`}
                     />
-                    <ReferenceLine y={0} stroke={axisStroke} strokeOpacity={0.6} />
+                    <ReferenceLine y={0} stroke={axisStroke} strokeOpacity={0.5} />
                     <Tooltip contentStyle={tooltipStyle} />
-                    <Bar dataKey="netVsHodlUsd" name="Net vs HODL ($)" radius={[2, 2, 0, 0]}>
+                    <Bar dataKey="netVsHodlUsd" name="Net vs HODL ($)" radius={[4, 4, 0, 0]}>
                       {frontier.map((entry) => (
                         <Cell
                           key={entry.label}
-                          fill={
-                            entry.netVsHodlUsd >= 0
-                              ? isDark
-                                ? '#22c55e'
-                                : '#0b6e47'
-                              : isDark
-                              ? '#f05246'
-                              : '#c92a1d'
-                          }
-                          fillOpacity={entry.presetKey === rangePreset ? 1 : 0.55}
+                          fill={entry.netVsHodlUsd >= 0 ? '#4cc38a' : '#e5484d'}
+                          fillOpacity={entry.presetKey === rangePreset ? 1 : 0.45}
                         />
                       ))}
                     </Bar>
@@ -564,11 +554,11 @@ export default function ClmmBacktesterTab({
               </div>
             </div>
 
-            <div className="flex flex-col lg:col-span-7">
-              <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
-                <span>Optimal-Range Sweep Table (Fee Yield vs Impermanent Loss)</span>
+            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card lg:col-span-7">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Optimal-range sweep table</span>
                 {optimalBand ? (
-                  <span className="font-mono text-foreground">
+                  <span className="font-mono text-xs text-foreground">
                     Best: {optimalBand.label} ({optimalBand.netVsHodlUsd >= 0 ? '+' : ''}
                     {fmtUsd(optimalBand.netVsHodlUsd)})
                   </span>
@@ -577,13 +567,13 @@ export default function ClmmBacktesterTab({
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="h-8 px-4 text-[11px]">Band</TableHead>
-                      <TableHead className="h-8 px-3 text-right text-[11px]">In Range</TableHead>
-                      <TableHead className="h-8 px-3 text-right text-[11px]">Est. Fees</TableHead>
-                      <TableHead className="h-8 px-3 text-right text-[11px]">IL ($)</TableHead>
-                      <TableHead className="h-8 px-3 text-right text-[11px]">Net vs HODL</TableHead>
-                      <TableHead className="h-8 px-4 text-right text-[11px]">Status</TableHead>
+                    <TableRow className="border-b border-border hover:bg-transparent">
+                      <TableHead className="h-9 px-5 text-xs font-normal text-muted-foreground">Band</TableHead>
+                      <TableHead className="h-9 px-3 text-right text-xs font-normal text-muted-foreground">In range</TableHead>
+                      <TableHead className="h-9 px-3 text-right text-xs font-normal text-muted-foreground">Est. fees</TableHead>
+                      <TableHead className="h-9 px-3 text-right text-xs font-normal text-muted-foreground">IL ($)</TableHead>
+                      <TableHead className="h-9 px-3 text-right text-xs font-normal text-muted-foreground">Net vs HODL</TableHead>
+                      <TableHead className="h-9 px-5 text-right text-xs font-normal text-muted-foreground">Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -594,47 +584,38 @@ export default function ClmmBacktesterTab({
                           key={row.label}
                           onClick={() => setRangePreset(row.presetKey)}
                           className={cn(
-                            'cursor-pointer transition-colors',
-                            active ? 'bg-secondary' : 'hover:bg-muted/50'
+                            'cursor-pointer border-b border-border/60 transition-colors last:border-0',
+                            active ? 'bg-white/[0.045]' : 'hover:bg-white/[0.02]'
                           )}
                         >
-                          <TableCell className="px-4 py-1.5 font-mono text-xs font-medium text-foreground">
+                          <TableCell className="px-5 py-2.5 font-mono text-xs font-medium text-foreground">
                             {row.label}
                           </TableCell>
-                          <TableCell className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                          <TableCell className="px-3 py-2.5 text-right font-mono text-xs tabular-nums text-muted-foreground">
                             {row.timeInRangePct.toFixed(1)}%
                           </TableCell>
-                          <TableCell className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-signal-pos">
+                          <TableCell className="px-3 py-2.5 text-right font-mono text-xs tabular-nums text-signal-pos">
                             +{fmtUsd(row.totalFeesUsd)}
                           </TableCell>
-                          <TableCell className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-signal-neg">
+                          <TableCell className="px-3 py-2.5 text-right font-mono text-xs tabular-nums text-signal-neg">
                             {fmtUsd(row.finalIlUsd)}
                           </TableCell>
                           <TableCell
                             className={cn(
-                              'px-3 py-1.5 text-right font-mono text-xs font-medium tabular-nums',
+                              'px-3 py-2.5 text-right font-mono text-xs font-medium tabular-nums',
                               row.netVsHodlUsd >= 0 ? 'text-signal-pos' : 'text-signal-neg'
                             )}
                           >
                             {row.netVsHodlUsd >= 0 ? '+' : ''}
                             {fmtUsd(row.netVsHodlUsd)}
                           </TableCell>
-                          <TableCell className="px-4 py-1.5 text-right">
+                          <TableCell className="px-5 py-2.5 text-right text-xs">
                             {row.isOptimal ? (
-                              <Badge
-                                variant="outline"
-                                className="rounded-sm border-signal-pos/40 bg-signal-pos/10 font-mono text-[10px] text-signal-pos"
-                              >
-                                OPTIMAL
-                              </Badge>
+                              <span className="font-medium text-signal-pos">Optimal</span>
                             ) : active ? (
-                              <span className="font-mono text-[10px] text-foreground">
-                                SELECTED
-                              </span>
+                              <span className="text-foreground">Selected</span>
                             ) : (
-                              <span className="font-mono text-[10px] text-muted-foreground">
-                                --
-                              </span>
+                              <span className="text-muted-foreground">--</span>
                             )}
                           </TableCell>
                         </TableRow>
@@ -647,6 +628,6 @@ export default function ClmmBacktesterTab({
           </div>
         </>
       ) : null}
-    </div>
+    </section>
   );
 }

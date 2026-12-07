@@ -21,10 +21,8 @@ import CandlestickChart from '@/components/CandlestickChart';
 import { MetricTooltip } from '@/components/MetricTooltip';
 import { PairAvatar } from '@/components/TokenAvatar';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -34,7 +32,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ScoredPool } from '@/lib/coingecko';
 import { fmtPct, fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
 import { computeConstantProductImpact } from '@/lib/quant/risk';
@@ -59,6 +56,20 @@ interface ScannerTabProps {
   onGoToSizer: (pool: ScoredPool) => void;
   onGoToClmm: (pool: ScoredPool) => void;
 }
+
+const MODE_OPTIONS: Array<{ value: PoolFeedMode; label: string }> = [
+  { value: 'trending', label: 'Trending' },
+  { value: 'top', label: 'Top 24h volume' },
+  { value: 'new', label: 'New launches' },
+  { value: 'xstocks', label: 'xStocks' },
+];
+
+const RISK_OPTIONS: Array<{ value: RiskFilter; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'extreme', label: 'Below 45' },
+  { value: 'elevated', label: '45 to 64' },
+  { value: 'healthy', label: '65+' },
+];
 
 export default function ScannerTab({
   pools,
@@ -159,7 +170,7 @@ export default function ScannerTab({
         cell: ({ row }) => {
           const p = row.original;
           return (
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-3">
               <PairAvatar
                 baseSymbol={p.baseSymbol}
                 quoteSymbol={p.quoteSymbol}
@@ -169,16 +180,16 @@ export default function ScannerTab({
               <div className="min-w-0">
                 <div
                   translate="no"
-                  className="truncate text-xs font-semibold text-foreground"
+                  className="truncate text-[13px] font-medium text-foreground"
                 >
                   {p.name}
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className="truncate">{p.dex}</span>
                   <span aria-hidden="true" className="text-border">
-                    |
+                    /
                   </span>
-                  <span translate="no" className="font-mono text-[10px]">
+                  <span translate="no" className="font-mono text-[11px]">
                     {p.address.slice(0, 4)}..{p.address.slice(-4)}
                   </span>
                 </div>
@@ -189,17 +200,15 @@ export default function ScannerTab({
       },
       {
         accessorKey: 'priceUsd',
-        header: 'Price / 24h',
+        header: 'Price',
         cell: ({ row }) => {
           const p = row.original;
           return (
             <div className="text-right font-mono tabular-nums">
-              <div className="text-xs font-medium text-foreground">
-                {fmtPrice(p.priceUsd)}
-              </div>
+              <div className="text-xs text-foreground">{fmtPrice(p.priceUsd)}</div>
               <div
                 className={cn(
-                  'text-[11px]',
+                  'mt-0.5 text-[11px]',
                   p.priceChangeH24Pct >= 0 ? 'text-signal-pos' : 'text-signal-neg'
                 )}
               >
@@ -211,7 +220,7 @@ export default function ScannerTab({
       },
       {
         accessorKey: 'reserveUsd',
-        header: 'Reserve TVL',
+        header: 'Liquidity',
         cell: ({ row }) => (
           <div className="text-right font-mono text-xs tabular-nums text-foreground">
             {fmtUsd(row.original.reserveUsd, true)}
@@ -220,14 +229,14 @@ export default function ScannerTab({
       },
       {
         accessorKey: 'volumeH24Usd',
-        header: '24h Vol',
+        header: '24h volume',
         cell: ({ row }) => {
           const p = row.original;
           return (
             <div className="text-right font-mono tabular-nums">
               <div className="text-xs text-foreground">{fmtUsd(p.volumeH24Usd, true)}</div>
-              <div className="text-[11px] text-muted-foreground">
-                {p.risk.volToTvlRatio.toFixed(1)}× TVL
+              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                {p.risk.volToTvlRatio.toFixed(1)}x TVL
               </div>
             </div>
           );
@@ -236,13 +245,13 @@ export default function ScannerTab({
       {
         id: 'impact5kPct',
         accessorFn: (row) => row.risk.impact5kPct,
-        header: '$5K Stress',
+        header: '$5K impact',
         cell: ({ row }) => {
           const imp = row.original.risk.impact5kPct;
           return (
             <div
               className={cn(
-                'text-right font-mono text-xs font-medium tabular-nums',
+                'text-right font-mono text-xs tabular-nums',
                 imp <= 1
                   ? 'text-signal-pos'
                   : imp <= 5
@@ -258,21 +267,13 @@ export default function ScannerTab({
       {
         id: 'score',
         accessorFn: (row) => row.risk.score,
-        header: 'TailRisk',
+        header: 'Score',
         cell: ({ row }) => {
           const r = row.original.risk;
           const gm = gradeMeta(r.grade);
           return (
-            <div className="flex justify-end">
-              <Badge
-                variant="outline"
-                className={cn(
-                  'rounded-sm px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums',
-                  gm.badgeClass
-                )}
-              >
-                <span>{r.score}</span>
-              </Badge>
+            <div className="text-right font-mono text-xs font-medium tabular-nums">
+              <span className={gm.textClass}>{r.score}</span>
             </div>
           );
         },
@@ -290,28 +291,19 @@ export default function ScannerTab({
             >
               <Button
                 type="button"
-                variant="secondary"
+                variant="ghost"
                 size="sm"
-                className="h-6 px-2 text-[11px]"
+                className="h-7 px-2.5 text-xs font-medium text-foreground hover:bg-secondary"
                 onClick={() => onGoToSizer(p)}
               >
                 Execute
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
-                onClick={() => onGoToClmm(p)}
-              >
-                LP
               </Button>
             </div>
           );
         },
       },
     ],
-    [onGoToSizer, onGoToClmm]
+    [onGoToSizer]
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -325,118 +317,16 @@ export default function ScannerTab({
   });
 
   return (
-    <div className="flex flex-col border border-border bg-card">
-      {/* Hairline Telemetry Ribbon */}
-      <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border md:grid-cols-4 md:divide-y-0">
-        <div className="flex flex-col gap-0.5 px-4 py-3">
-          <span className="text-xs text-muted-foreground">
-            {mode === 'xstocks' ? 'Tokenized Equities (xStocks)' : 'Scanned Solana Pools'}
-          </span>
-          <div className="flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-2xl font-bold leading-none tracking-tight text-foreground">
-              {pools.length}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {fmtUsd(summary.totalVol24, true)} 24h vol
-            </span>
-          </div>
-        </div>
-        <div className="flex flex-col gap-0.5 px-4 py-3">
-          <MetricTooltip
-            label="Mean TailRisk Score"
-            formula="Score = Depth(25) + Slip(25) + Flow(20) + Age/FDV(15) + Vol(15)"
-            detail="Higher score reflects deeper pool reserves and balanced flow; lower flags long-tail exit traps."
-          />
-          <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
-            <span className="text-2xl font-bold leading-none tracking-tight text-foreground">
-              {summary.avgScore}
-            </span>
-            <span className="text-xs text-muted-foreground">/ 100</span>
-          </div>
-        </div>
-        <div className="flex flex-col gap-0.5 px-4 py-3">
-          <span className="text-xs text-muted-foreground">Shallow Pools (&lt;$50K TVL)</span>
-          <div className="flex items-baseline gap-2 font-mono tabular-nums">
-            <span
-              className={cn(
-                'text-2xl font-bold leading-none tracking-tight',
-                summary.shallowCount > 0 ? 'text-signal-neg' : 'text-foreground'
-              )}
-            >
-              {summary.shallowCount}
-            </span>
-            <span className="text-xs text-muted-foreground">strict size caps</span>
-          </div>
-        </div>
-        <div className="flex flex-col gap-0.5 px-4 py-3">
-          <MetricTooltip
-            label="Median $5K Tail Stress"
-            formula="Impact = S / (TVL/2 + S)"
-            detail="Worst-case single-pool constant-product impact bound when concentrated ticks thin out."
-          />
-          <div className="flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-2xl font-bold leading-none tracking-tight text-signal-warn">
-              {summary.medianImpact5k.toFixed(2)}%
-            </span>
-            <span className="text-xs text-muted-foreground">single-pool bound</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter & Search Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <ToggleGroup
-            type="single"
-            value={searchQuery ? '' : mode}
-            onValueChange={(v) => {
-              if (v === 'trending' || v === 'top' || v === 'new' || v === 'xstocks') {
-                onChangeMode(v);
-              }
-            }}
-            size="sm"
-            variant="outline"
-          >
-            <ToggleGroupItem value="trending" className="h-7 px-2.5 text-xs">
-              Trending
-            </ToggleGroupItem>
-            <ToggleGroupItem value="top" className="h-7 px-2.5 text-xs">
-              Top 24h Vol
-            </ToggleGroupItem>
-            <ToggleGroupItem value="new" className="h-7 px-2.5 text-xs">
-              New Launches
-            </ToggleGroupItem>
-            <ToggleGroupItem value="xstocks" className="h-7 px-2.5 text-xs">
-              xStocks
-            </ToggleGroupItem>
-          </ToggleGroup>
-
-          <Separator orientation="vertical" className="hidden h-4 sm:block" />
-
-          <ToggleGroup
-            type="single"
-            value={riskFilter}
-            onValueChange={(v) => {
-              if (v === 'all' || v === 'extreme' || v === 'elevated' || v === 'healthy') {
-                setRiskFilter(v);
-              }
-            }}
-            size="sm"
-            variant="outline"
-          >
-            <ToggleGroupItem value="all" className="h-7 px-2 text-xs">
-              All
-            </ToggleGroupItem>
-            <ToggleGroupItem value="extreme" className="h-7 px-2 text-xs">
-              Tail &lt;45
-            </ToggleGroupItem>
-            <ToggleGroupItem value="elevated" className="h-7 px-2 text-xs">
-              45–64
-            </ToggleGroupItem>
-            <ToggleGroupItem value="healthy" className="h-7 px-2 text-xs">
-              65+
-            </ToggleGroupItem>
-          </ToggleGroup>
+    <section aria-label="Solana liquidity risk scanner" className="flex flex-col gap-6">
+      {/* Open-Canvas Header + Instant Contract Audit Input */}
+      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-[24px] font-medium leading-tight tracking-[-0.025em] text-foreground sm:text-[28px]">
+            Solana liquidity risk
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Scan live CoinGecko DEX pools or paste any Solana token contract address to audit depth and slippage before sizing an order.
+          </p>
         </div>
 
         <form
@@ -444,25 +334,30 @@ export default function ScannerTab({
             e.preventDefault();
             onSearchSubmit(draftQuery);
           }}
-          className="flex flex-1 items-center gap-1.5 sm:max-w-md"
+          className="flex w-full items-center gap-2 lg:w-[440px]"
         >
           <div className="relative flex-1">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              strokeWidth={1.5}
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
             />
             <Input
-              aria-label="Paste any Solana token CA, pool address, or ticker"
+              aria-label="Paste any Solana token contract address, pool, or ticker"
               name="pool-search"
               autoComplete="off"
               spellCheck={false}
               value={draftQuery}
               onChange={(e) => setDraftQuery(e.target.value)}
-              placeholder="Paste any Solana CA, pool, or ticker..."
-              className="h-7 bg-background pl-8 font-mono text-xs"
+              placeholder="Paste Solana CA, pool, or ticker"
+              className="h-9 rounded-lg border-border bg-card pl-9 font-mono text-xs placeholder:font-sans"
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm" className="h-7 px-3 text-xs font-medium">
+          <Button
+            type="submit"
+            size="sm"
+            className="h-9 rounded-lg bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
             Audit CA
           </Button>
           {searchQuery ? (
@@ -470,7 +365,7 @@ export default function ScannerTab({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 px-2 text-xs"
+              className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground"
               onClick={() => {
                 setDraftQuery('');
                 onSearchSubmit('');
@@ -479,129 +374,239 @@ export default function ScannerTab({
               Clear
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Refresh Solana pool feed"
-            disabled={loading}
-            onClick={onRefresh}
-            className="size-7 p-0"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={cn('size-3.5', loading && 'animate-spin')}
-            />
-          </Button>
         </form>
       </div>
 
-      {error ? (
-        <div className="border-b border-border p-3">
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+      {/* Hairline-Divided Supporting Figures (Open Canvas, Zero Boxed KPI Grid) */}
+      <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 sm:grid-cols-4 sm:divide-x sm:divide-border">
+        <div className="flex flex-col gap-1 sm:pr-6">
+          <span className="text-xs text-muted-foreground">
+            {mode === 'xstocks' ? 'Tokenized stocks' : 'Audited pools'}
+          </span>
+          <div className="flex items-baseline gap-2 tabular-nums">
+            <span className="text-2xl font-medium tracking-[-0.025em] text-foreground">
+              {pools.length}
+            </span>
+            <span className="font-mono text-xs text-muted-foreground">
+              {fmtUsd(summary.totalVol24, true)} vol
+            </span>
+          </div>
         </div>
+
+        <div className="flex flex-col gap-1 sm:px-6">
+          <MetricTooltip
+            label="Mean TailRisk score"
+            formula="Score = Depth(25) + Slip(25) + Flow(20) + Age/FDV(15) + Vol(15)"
+            detail="Higher score reflects deeper pool reserves and balanced flow; lower flags thin exit traps."
+          />
+          <div className="flex items-baseline gap-1.5 tabular-nums">
+            <span className="text-2xl font-medium tracking-[-0.025em] text-foreground">
+              {summary.avgScore}
+            </span>
+            <span className="text-xs text-muted-foreground">/ 100</span>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1 sm:px-6">
+          <span className="text-xs text-muted-foreground">Thin pools below $50K</span>
+          <div className="flex items-baseline gap-2 tabular-nums">
+            <span
+              className={cn(
+                'text-2xl font-medium tracking-[-0.025em]',
+                summary.shallowCount > 0 ? 'text-signal-neg' : 'text-foreground'
+              )}
+            >
+              {summary.shallowCount}
+            </span>
+            <span className="text-xs text-muted-foreground">require split clips</span>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1 sm:pl-6">
+          <MetricTooltip
+            label="Median $5K slippage bound"
+            formula="Impact = S / (TVL/2 + S)"
+            detail="Single-pool worst-case impact when concentrated liquidity ticks thin out."
+          />
+          <div className="flex items-baseline gap-2 tabular-nums">
+            <span className="text-2xl font-medium tracking-[-0.025em] text-signal-warn">
+              {summary.medianImpact5k.toFixed(2)}%
+            </span>
+            <span className="text-xs text-muted-foreground">single-pool worst case</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Quiet Inline Filter Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+            {MODE_OPTIONS.map((opt) => {
+              const active = !searchQuery && mode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onChangeMode(opt.value)}
+                  className={cn(
+                    'cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                    active
+                      ? 'bg-secondary text-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+            {RISK_OPTIONS.map((opt) => {
+              const active = riskFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setRiskFilter(opt.value)}
+                  className={cn(
+                    'cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                    active
+                      ? 'bg-secondary text-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={loading}
+          onClick={onRefresh}
+          className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <RefreshCw
+            aria-hidden="true"
+            strokeWidth={1.5}
+            className={cn('size-3.5', loading && 'animate-spin')}
+          />
+          <span>Refresh feed</span>
+        </Button>
+      </div>
+
+      {error ? (
+        <Alert variant="destructive" className="rounded-xl">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       ) : null}
 
-      {/* Split-Pane Workbench */}
-      <div className="grid grid-cols-1 divide-y divide-border xl:grid-cols-12 xl:divide-x xl:divide-y-0">
-        <div className="overflow-x-auto xl:col-span-7">
-          <Table>
-            <TableHeader className="bg-muted/30">
-              {table.getHeaderGroups().map((hg) => (
-                <TableRow key={hg.id} className="hover:bg-transparent">
-                  {hg.headers.map((header) => {
-                    const canSort = header.column.getCanSort();
-                    const sorted = header.column.getIsSorted();
-                    const isRight = header.id !== 'name';
-                    return (
-                      <TableHead
-                        key={header.id}
-                        className={cn(
-                          'h-8 px-3 text-[11px] font-medium text-muted-foreground',
-                          isRight && 'text-right'
-                        )}
-                      >
-                        {canSort ? (
-                          <button
-                            type="button"
-                            onClick={header.column.getToggleSortingHandler()}
-                            className={cn(
-                              'inline-flex items-center gap-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                              isRight && 'justify-end'
-                            )}
-                          >
-                            {flexRender(
-                              header.column.columnDef.header,
-                              header.getContext()
-                            )}
-                            {sorted === 'asc' ? (
-                              <ArrowUp className="size-3" aria-hidden="true" />
-                            ) : sorted === 'desc' ? (
-                              <ArrowDown className="size-3" aria-hidden="true" />
-                            ) : (
-                              <ArrowUpDown className="size-3 opacity-50" aria-hidden="true" />
-                            )}
-                          </button>
-                        ) : (
-                          flexRender(header.column.columnDef.header, header.getContext())
-                        )}
-                      </TableHead>
-                    );
-                  })}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {loading && pools.length === 0 ? (
-                Array.from({ length: 8 }).map((_, idx) => (
-                  <TableRow key={`skel-${idx}`}>
-                    <TableCell colSpan={7} className="px-3 py-2.5">
-                      <Skeleton className="h-5 w-full" />
+      {/* Spacious Split Workbench */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        {/* Left Pool Table */}
+        <div className="overflow-hidden rounded-xl border border-border bg-card xl:col-span-7">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                {table.getHeaderGroups().map((hg) => (
+                  <TableRow key={hg.id} className="border-b border-border hover:bg-transparent">
+                    {hg.headers.map((header) => {
+                      const canSort = header.column.getCanSort();
+                      const sorted = header.column.getIsSorted();
+                      const isRight = header.id !== 'name';
+                      return (
+                        <TableHead
+                          key={header.id}
+                          className={cn(
+                            'h-10 px-4 text-xs font-normal text-muted-foreground',
+                            isRight && 'text-right'
+                          )}
+                        >
+                          {canSort ? (
+                            <button
+                              type="button"
+                              onClick={header.column.getToggleSortingHandler()}
+                              className={cn(
+                                'inline-flex cursor-pointer items-center gap-1 transition-colors hover:text-foreground focus-visible:outline-none',
+                                isRight && 'justify-end'
+                              )}
+                            >
+                              {flexRender(
+                                header.column.columnDef.header,
+                                header.getContext()
+                              )}
+                              {sorted === 'asc' ? (
+                                <ArrowUp className="size-3" strokeWidth={1.5} aria-hidden="true" />
+                              ) : sorted === 'desc' ? (
+                                <ArrowDown className="size-3" strokeWidth={1.5} aria-hidden="true" />
+                              ) : (
+                                <ArrowUpDown className="size-3 opacity-40" strokeWidth={1.5} aria-hidden="true" />
+                              )}
+                            </button>
+                          ) : (
+                            flexRender(header.column.columnDef.header, header.getContext())
+                          )}
+                        </TableHead>
+                      );
+                    })}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {loading && pools.length === 0 ? (
+                  Array.from({ length: 8 }).map((_, idx) => (
+                    <TableRow key={`skel-${idx}`}>
+                      <TableCell colSpan={7} className="px-4 py-3">
+                        <Skeleton className="h-6 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : table.getRowModel().rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={7}
+                      className="py-12 text-center text-xs text-muted-foreground"
+                    >
+                      No Solana pools match this filter. Try switching to All or clearing search.
                     </TableCell>
                   </TableRow>
-                ))
-              ) : table.getRowModel().rows.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="py-10 text-center text-xs text-muted-foreground"
-                  >
-                    No Solana pools match this risk filter. Try switching to All or clearing search.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                table.getRowModel().rows.map((row) => {
-                  const isSelected = selectedPool?.address === row.original.address;
-                  return (
-                    <TableRow
-                      key={row.id}
-                      onClick={() => onSelectPool(row.original)}
-                      className={cn(
-                        'cursor-pointer transition-colors',
-                        isSelected ? 'bg-secondary' : 'hover:bg-muted/50'
-                      )}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id} className="px-3 py-2">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
+                ) : (
+                  table.getRowModel().rows.map((row) => {
+                    const isSelected = selectedPool?.address === row.original.address;
+                    return (
+                      <TableRow
+                        key={row.id}
+                        onClick={() => onSelectPool(row.original)}
+                        className={cn(
+                          'cursor-pointer border-b border-border/60 transition-colors last:border-0',
+                          isSelected ? 'bg-white/[0.045]' : 'hover:bg-white/[0.02]'
+                        )}
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id} className="px-4 py-3">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
         </div>
 
-        {/* Right Editorial Ledger Inspector */}
-        <div className="flex flex-col xl:col-span-5">
+        {/* Right Live Pool Dossier */}
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:col-span-5">
           {selectedPool ? (
             <>
-              <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-                <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex items-start justify-between gap-3 border-b border-border p-5">
+                <div className="flex min-w-0 items-center gap-3">
                   <PairAvatar
                     baseSymbol={selectedPool.baseSymbol}
                     quoteSymbol={selectedPool.quoteSymbol}
@@ -612,24 +617,21 @@ export default function ScannerTab({
                     <div className="flex flex-wrap items-center gap-2">
                       <h2
                         translate="no"
-                        className="truncate text-base font-bold leading-none tracking-tight text-foreground"
+                        className="truncate text-base font-medium leading-none tracking-[-0.015em] text-foreground"
                       >
                         {selectedPool.name}
                       </h2>
-                      <Badge
-                        variant="outline"
+                      <span
                         className={cn(
-                          'rounded-sm px-1.5 py-0 font-mono text-[10px]',
-                          gradeMeta(selectedPool.risk.grade).badgeClass
+                          'font-mono text-xs font-medium tabular-nums',
+                          gradeMeta(selectedPool.risk.grade).textClass
                         )}
                       >
-                        {selectedPool.risk.score}/100 ({gradeMeta(selectedPool.risk.grade).label})
-                      </Badge>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        {fmtPrice(selectedPool.priceUsd)}
+                        {selectedPool.risk.score}/100
                       </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-muted-foreground">
+                      <span className="text-foreground">{fmtPrice(selectedPool.priceUsd)}</span>
                       <span
                         className={
                           selectedPool.priceChangeH24Pct >= 0
@@ -640,35 +642,26 @@ export default function ScannerTab({
                         {fmtPct(selectedPool.priceChangeH24Pct, true)}
                       </span>
                       <span aria-hidden="true" className="text-border">
-                        |
+                        /
                       </span>
-                      <span>{selectedPool.dex}</span>
+                      <span className="font-sans">{selectedPool.dex}</span>
                       <span aria-hidden="true" className="text-border">
-                        |
+                        /
                       </span>
                       <span>
-                        Age{' '}
                         {selectedPool.risk.ageHours >= 48
-                          ? `${(selectedPool.risk.ageHours / 24).toFixed(0)}d`
-                          : `${selectedPool.risk.ageHours.toFixed(1)}h`}
+                          ? `${(selectedPool.risk.ageHours / 24).toFixed(0)}d old`
+                          : `${selectedPool.risk.ageHours.toFixed(0)}h old`}
                       </span>
-                      {selectedPool.risk.fdvToTvlRatio > 0 ? (
-                        <>
-                          <span aria-hidden="true" className="text-border">
-                            |
-                          </span>
-                          <span>FDV/TVL {selectedPool.risk.fdvToTvlRatio.toFixed(1)}x</span>
-                        </>
-                      ) : null}
                     </div>
                   </div>
                 </div>
 
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   asChild
-                  className="size-7 shrink-0 p-0"
+                  className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
                 >
                   <a
                     href={`https://www.geckoterminal.com/solana/pools/${selectedPool.address}`}
@@ -676,59 +669,59 @@ export default function ScannerTab({
                     rel="noreferrer"
                     aria-label={`Inspect ${selectedPool.name} on GeckoTerminal`}
                   >
-                    <ExternalLink className="size-3.5" aria-hidden="true" />
+                    <ExternalLink className="size-4" strokeWidth={1.5} aria-hidden="true" />
                   </a>
                 </Button>
               </div>
 
+              {/* 96H Candlestick Moment */}
               <div className="border-b border-border">
-                <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-1.5 text-[11px] text-muted-foreground">
-                  <span>96H Spot Candles and Volume (CoinGecko OHLCV)</span>
-                  <span className="font-mono">1H Interval</span>
+                <div className="flex items-center justify-between px-5 py-2.5 text-xs text-muted-foreground">
+                  <span>96-hour price and volume</span>
+                  <span className="font-mono text-[11px]">CoinGecko 1h OHLCV</span>
                 </div>
                 <CandlestickChart
                   candles={selectedCandles}
                   loading={candlesLoading}
-                  height={210}
+                  height={220}
                   theme={theme}
                 />
               </div>
 
-              <div className="flex flex-col gap-4 p-4">
-                <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-5 p-5">
+                {/* Score Decomposition */}
+                <div className="flex flex-col gap-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold text-foreground">
-                      TailRisk Decomposition
-                    </h3>
+                    <h3 className="text-xs font-medium text-foreground">TailRisk breakdown</h3>
                     <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                      24h Flow: {selectedPool.buysH24.toLocaleString()}B /{' '}
-                      {selectedPool.sellsH24.toLocaleString()}S
+                      {selectedPool.buysH24.toLocaleString()} buys /{' '}
+                      {selectedPool.sellsH24.toLocaleString()} sells
                     </span>
                   </div>
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-2.5">
                     {[
                       {
-                        label: 'Reserve Depth',
+                        label: 'Reserve depth',
                         val: selectedPool.risk.subScores.reserveDepth,
                         max: 25,
                       },
                       {
-                        label: 'Slippage Resilience ($5K)',
+                        label: '$5K slippage resilience',
                         val: selectedPool.risk.subScores.slippageImpact,
                         max: 25,
                       },
                       {
-                        label: 'Orderflow Balance and Traders',
+                        label: 'Orderflow balance',
                         val: selectedPool.risk.subScores.orderflowBalance,
                         max: 20,
                       },
                       {
-                        label: 'Pool Maturity and FDV Ratio',
+                        label: 'Pool maturity and FDV',
                         val: selectedPool.risk.subScores.maturityAndFdv,
                         max: 15,
                       },
                       {
-                        label: 'Volatility Stability',
+                        label: 'Volatility stability',
                         val: selectedPool.risk.subScores.volatilityStability,
                         max: 15,
                       },
@@ -741,16 +734,16 @@ export default function ScannerTab({
                           ? 'bg-signal-warn'
                           : 'bg-signal-neg';
                       return (
-                        <div key={row.label} className="flex flex-col gap-1">
+                        <div key={row.label} className="flex flex-col gap-1.5">
                           <div className="flex items-center justify-between text-xs">
                             <span className="text-muted-foreground">{row.label}</span>
                             <span className="font-mono tabular-nums text-foreground">
                               {row.val.toFixed(1)} / {row.max}
                             </span>
                           </div>
-                          <div className="h-1 w-full overflow-hidden bg-secondary">
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
                             <div
-                              className={cn('h-full', barClass)}
+                              className={cn('h-full rounded-full', barClass)}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -760,44 +753,50 @@ export default function ScannerTab({
                   </div>
                 </div>
 
-                {selectedPool.risk.flags.length > 0 ? (
-                  <div className="flex flex-col gap-1.5">
-                    <h3 className="text-xs font-semibold text-foreground">Risk Diagnostics</h3>
-                    <div className="flex flex-col gap-1.5">
+                {/* Quiet Risk Flags List (Zero Stacked Neon Boxes) */}
+                <div className="flex flex-col gap-2 border-t border-border pt-4">
+                  <h3 className="text-xs font-medium text-foreground">Diagnostics</h3>
+                  {selectedPool.risk.flags.length > 0 ? (
+                    <ul className="flex flex-col gap-1.5">
                       {selectedPool.risk.flags.map((flag) => (
-                        <div
+                        <li
                           key={flag}
-                          className="rounded-sm border border-signal-warn/35 bg-signal-warn/10 px-2.5 py-1.5 text-xs text-signal-warn"
+                          className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"
                         >
-                          {flag}
-                        </div>
+                          <span
+                            aria-hidden="true"
+                            className="mt-1.5 size-1.5 shrink-0 rounded-full bg-signal-warn"
+                          />
+                          <span>{flag}</span>
+                        </li>
                       ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-sm border border-signal-pos/30 bg-signal-pos/10 px-3 py-2 text-xs text-signal-pos">
-                    No structural liquidity or flow anomalies flagged at current depth.
-                  </div>
-                )}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-signal-pos">
+                      No structural liquidity or flow anomalies flagged at current depth.
+                    </p>
+                  )}
+                </div>
 
-                <div className="flex flex-col gap-1.5">
+                {/* Single-Pool Tail Stress Preview */}
+                <div className="flex flex-col gap-2 border-t border-border pt-4">
                   <MetricTooltip
-                    label="Single-Pool Tail Slippage Bound"
+                    label="Single-pool worst-case impact"
                     formula="Impact = S / (TVL/2 + S)"
-                    detail="Conservative single-pool worst-case impact. Compare against live Jupiter aggregated routing in Execution Desk."
+                    detail="Conservative single-pool bound. Open Execution desk for live 4-clip Jupiter aggregated routing."
                   />
-                  <div className="grid grid-cols-4 divide-x divide-border rounded-sm border border-border bg-background/60">
+                  <div className="grid grid-cols-4 divide-x divide-border rounded-lg border border-border bg-background/60">
                     {[1_000, 5_000, 25_000, 100_000].map((size) => {
                       const imp =
                         computeConstantProductImpact(size, selectedPool.reserveUsd) * 100;
                       return (
-                        <div key={size} className="flex flex-col items-center py-2">
-                          <span className="font-mono text-[10px] text-muted-foreground">
+                        <div key={size} className="flex flex-col items-center py-2.5">
+                          <span className="font-mono text-[11px] text-muted-foreground">
                             ${size / 1000}K
                           </span>
                           <span
                             className={cn(
-                              'font-mono text-xs font-medium tabular-nums',
+                              'mt-0.5 font-mono text-xs font-medium tabular-nums',
                               imp <= 1
                                 ? 'text-signal-pos'
                                 : imp <= 5
@@ -813,32 +812,34 @@ export default function ScannerTab({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => onGoToSizer(selectedPool)}
+                    className="h-9 rounded-lg bg-primary text-xs font-medium text-primary-foreground hover:bg-primary/90"
                   >
-                    Open Execution Desk
+                    Open execution desk
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => onGoToClmm(selectedPool)}
+                    className="h-9 rounded-lg border-border bg-transparent text-xs font-medium text-foreground hover:bg-secondary"
                   >
-                    Solve CLMM Frontier
+                    Solve CLMM range
                   </Button>
                 </div>
               </div>
             </>
           ) : (
-            <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
-              Select any pool row to inspect candlesticks, risk decomposition, and slippage bounds.
+            <div className="flex h-64 items-center justify-center p-6 text-xs text-muted-foreground">
+              Select a pool row to inspect candlesticks, score breakdown, and impact bounds.
             </div>
           )}
         </div>
       </div>
-    </div>
+    </section>
   );
 }

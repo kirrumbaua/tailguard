@@ -12,12 +12,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ScoredPool } from '@/lib/coingecko';
 import { useSolanaWallet } from '@/lib/solanaWallet';
 
-const THEME_STORAGE_KEY = 'tailguard_theme_v4';
-
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('scanner');
   const [commandOpen, setCommandOpen] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
 
   const [solPriceUsd, setSolPriceUsd] = useState(0);
   const [solChange24hPct, setSolChange24hPct] = useState(0);
@@ -31,16 +28,6 @@ export default function HomePage() {
 
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
   const wallet = useSolanaWallet();
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    document.documentElement.classList.toggle('light', theme === 'light');
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme]);
 
   useEffect(() => {
     fetch('/api/market/overview')
@@ -130,8 +117,6 @@ export default function HomePage() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onOpenCommand={() => setCommandOpen(true)}
-        theme={theme}
-        onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
         solPriceUsd={solPriceUsd}
         solChange24hPct={solChange24hPct}
         walletAddress={wallet.address}
@@ -152,19 +137,16 @@ export default function HomePage() {
       />
 
       {walletNotice ? (
-        <div
-          aria-live="polite"
-          className="mx-auto mt-3 w-full max-w-[1600px] px-4"
-        >
-          <Alert>
-            <AlertDescription className="text-xs text-signal-warn">
+        <div aria-live="polite" className="mx-auto mt-4 w-full max-w-[1360px] px-4 sm:px-6">
+          <Alert className="rounded-xl border-border bg-card">
+            <AlertDescription className="text-xs text-muted-foreground">
               {walletNotice}
             </AlertDescription>
           </Alert>
         </div>
       ) : null}
 
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-4">
+      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {activeTab === 'scanner' ? (
           <ScannerTab
             pools={pools}
@@ -173,7 +155,7 @@ export default function HomePage() {
             mode={mode}
             searchQuery={searchQuery}
             selectedPoolAddress={selectedPoolAddress}
-            theme={theme}
+            theme="dark"
             onChangeMode={(m) => {
               setSearchQuery('');
               setMode(m);
@@ -198,7 +180,7 @@ export default function HomePage() {
             selectedPool={selectedPool}
             solPriceUsd={solPriceUsd}
             walletAddress={wallet.address}
-            theme={theme}
+            theme="dark"
             onSelectPool={(p) => setSelectedPoolAddress(p.address)}
             onConnectWallet={handleConnectWallet}
             onExecuteSwap={wallet.executeSwapTransaction}
@@ -209,7 +191,7 @@ export default function HomePage() {
           <ClmmBacktesterTab
             pools={pools}
             selectedPool={selectedPool}
-            theme={theme}
+            theme="dark"
             onSelectPool={(p) => setSelectedPoolAddress(p.address)}
           />
         ) : null}

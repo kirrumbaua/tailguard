@@ -241,9 +241,9 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
   }
 
   return (
-    <div className="flex flex-col border border-border bg-card">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2.5">
+    <section aria-label="Wallet liquidity audit" className="flex flex-col gap-6">
+      {/* Open-Canvas Address Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -251,9 +251,9 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
             size="sm"
             disabled={loading}
             onClick={() => inspectPortfolio('benchmark')}
-            className="h-7 text-xs"
+            className="h-8 rounded-lg text-xs font-medium"
           >
-            6-Asset Solana Benchmark
+            6-asset Solana benchmark
           </Button>
           <Button
             type="button"
@@ -268,9 +268,9 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               setAddressInput(SAMPLE_LIVE_WALLET);
               inspectPortfolio('address', SAMPLE_LIVE_WALLET);
             }}
-            className="h-7 font-mono text-xs"
+            className="h-8 rounded-lg font-mono text-xs"
           >
-            Live Wallet (vines1…KPTg)
+            Live wallet (vines1..KPTg)
           </Button>
           {connectedWallet ? (
             <Button
@@ -282,10 +282,10 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 setAddressInput(connectedWallet);
                 inspectPortfolio('address', connectedWallet);
               }}
-              className="h-7 text-xs"
+              className="h-8 rounded-lg text-xs"
             >
-              <Wallet data-icon="inline-start" aria-hidden="true" />
-              My Wallet
+              <Wallet data-icon="inline-start" strokeWidth={1.5} aria-hidden="true" />
+              My wallet
             </Button>
           ) : null}
         </div>
@@ -295,12 +295,13 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
             e.preventDefault();
             if (addressInput.trim()) inspectPortfolio('address', addressInput.trim());
           }}
-          className="flex flex-1 items-center gap-1.5 sm:max-w-md"
+          className="flex flex-1 items-center gap-2 sm:max-w-md"
         >
           <div className="relative flex-1">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              strokeWidth={1.5}
+              className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               aria-label="Solana mainnet wallet address"
@@ -309,114 +310,112 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               spellCheck={false}
               value={addressInput}
               onChange={(e) => setAddressInput(e.target.value)}
-              placeholder="Paste Solana mainnet base58 address…"
-              className="h-7 bg-card pl-8 font-mono text-xs"
+              placeholder="Paste Solana mainnet address"
+              className="h-8 rounded-lg border-border bg-card pl-8 font-mono text-xs placeholder:font-sans"
             />
           </div>
           <Button
             type="submit"
             size="sm"
             disabled={loading || !addressInput.trim()}
-            className="h-7 px-3 text-xs"
+            className="h-8 rounded-lg px-3.5 text-xs font-medium"
           >
-            {loading ? 'Auditing…' : 'Inspect'}
+            {loading ? 'Auditing' : 'Inspect'}
           </Button>
         </form>
       </div>
 
       {error ? (
-        <div className="border-b border-border p-3">
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        </div>
+        <Alert variant="destructive" className="rounded-xl">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       ) : null}
 
       {loading && !metrics ? (
-        <div className="flex flex-col gap-3 p-4">
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-44 w-full" />
-          <Skeleton className="h-56 w-full" />
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-16 w-full rounded-xl" />
+          <Skeleton className="h-52 w-full rounded-xl" />
+          <Skeleton className="h-60 w-full rounded-xl" />
         </div>
       ) : metrics ? (
         <>
-          {/* Hairline 5-Metric Telemetry Ribbon */}
-          <div className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border lg:grid-cols-5 lg:divide-y-0">
-            <div className="flex flex-col gap-0.5 px-4 py-3">
-              <span className="text-xs text-muted-foreground">Audited Portfolio</span>
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
+          {/* Open Hairline 5-Metric Telemetry Ribbon */}
+          <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 lg:grid-cols-5 lg:divide-x lg:divide-border">
+            <div className="flex flex-col gap-1 lg:pr-5">
+              <span className="text-xs text-muted-foreground">Audited portfolio</span>
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
                 {fmtUsd(metrics.totalValueUsd)}
               </span>
-              <span translate="no" className="truncate font-mono text-[11px] text-muted-foreground">
+              <span translate="no" className="truncate font-mono text-xs text-muted-foreground">
                 {data?.address}
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 px-4 py-3">
+            <div className="flex flex-col gap-1 lg:px-5">
               <MetricTooltip
-                label="Instant Exit Haircut"
+                label="Instant exit haircut"
                 formula="Σ V_i × [V_i / (TVL_i/2 + V_i)]"
                 detail="Immediate AMM price-impact loss if every non-stable position were market-sold simultaneously."
               />
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-warn">
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-warn">
                 -{fmtUsd(metrics.totalExitHaircutUsd)}
               </span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {metrics.totalExitHaircutPct.toFixed(2)}% of equity
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 px-4 py-3">
+            <div className="flex flex-col gap-1 lg:px-5">
               <MetricTooltip
                 label="Daily 95% VaR / CVaR"
                 formula="CVaR₉₅ = E[−R_p | −R_p ≥ VaR₉₅]"
                 detail="Historical 30-day portfolio daily Value-at-Risk and Expected Shortfall."
               />
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-signal-neg">
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-signal-neg">
                 -{metrics.var95Pct.toFixed(2)}% / -{metrics.cvar95Pct.toFixed(2)}%
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                99% Tail -{metrics.cvar99Pct.toFixed(2)}%
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                99% tail -{metrics.cvar99Pct.toFixed(2)}%
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 px-4 py-3">
+            <div className="flex flex-col gap-1 lg:px-5">
               <MetricTooltip
-                label="Portfolio SOL Beta"
+                label="Portfolio SOL beta"
                 formula="β = Cov(R_p, R_SOL) / Var(R_SOL)"
                 detail="Weighted sensitivity to SOL daily returns over the past 30 days."
               />
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
                 {metrics.solBeta.toFixed(2)}x
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                Ann. Vol {metrics.annualizedVolPct.toFixed(1)}%
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                Ann. vol {metrics.annualizedVolPct.toFixed(1)}%
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 px-4 py-3">
+            <div className="flex flex-col gap-1 lg:pl-5">
               <MetricTooltip
                 label="Concentration (HHI)"
                 formula="HHI = Σ w_i²  (0 = dispersed, 1 = single asset)"
                 detail="Herfindahl-Hirschman Index measuring weight concentration risk."
               />
-              <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
+              <span className="font-mono text-2xl font-medium leading-none tracking-[-0.025em] tabular-nums text-foreground">
                 {metrics.hhiConcentration.toFixed(3)}
               </span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {metrics.hhiConcentration > 0.35 ? 'Concentrated book' : 'Balanced weights'}
               </span>
             </div>
           </div>
 
-          {/* TanStack Holdings & Liquidation Depth Table */}
-          <div className="border-b border-border">
-            <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-4 py-2">
-              <h2 className="text-xs font-semibold text-foreground">
-                Holdings and Liquidation Depth
+          {/* Holdings and Liquidation Depth Card */}
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <div className="flex items-center justify-between border-b border-border px-5 py-3">
+              <h2 className="text-xs font-medium text-foreground">
+                Holdings and liquidation depth
               </h2>
-              <span className="text-[11px] text-muted-foreground">
-                Live Solana RPC balances | CoinGecko tokens/multi and 30D history
+              <span className="text-xs text-muted-foreground">
+                Live Solana RPC balances / CoinGecko tokens and 30d history
               </span>
             </div>
             <div className="overflow-x-auto">
@@ -495,9 +494,9 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
             </div>
           </div>
 
-          {/* Bottom Split: Real 30D Correlation Matrix + Stress Simulator */}
-          <div className="grid grid-cols-1 divide-y divide-border lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            <div className="flex flex-col gap-3 p-4 lg:col-span-7">
+          {/* Bottom Split: Spacious Rounded Cards */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 lg:col-span-7">
               <div className="flex items-center justify-between">
                 <MetricTooltip
                   label="30-Day Pairwise Return Correlation"
@@ -560,10 +559,10 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               )}
             </div>
 
-            <div className="flex flex-col gap-4 p-4 lg:col-span-5">
+            <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 lg:col-span-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-foreground">
-                  Joint Drawdown and Liquidity Crunch Stress Test
+                <h2 className="text-xs font-medium text-foreground">
+                  Joint drawdown and liquidity crunch stress test
                 </h2>
               </div>
 
@@ -668,6 +667,6 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
           </div>
         </>
       ) : null}
-    </div>
+    </section>
   );
 }

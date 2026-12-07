@@ -1,33 +1,33 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { Geist, Geist_Mono } from 'next/font/google';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
-const jakarta = Plus_Jakarta_Sans({
-  variable: '--font-jakarta',
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-});
-
-const ibmPlexMono = IBM_Plex_Mono({
-  variable: '--font-ibm-plex-mono',
+const geist = Geist({
+  variable: '--font-geist',
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   display: 'swap',
 });
 
+const geistMono = Geist_Mono({
+  variable: '--font-geist-mono',
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'TailGuard | Solana Liquidity, Split-Tranche Execution and Risk Terminal',
+  title: 'TailGuard | Solana Liquidity and Split-Tranche Execution',
   description:
-    'Live Solana DEX risk terminal for auditing any token contract, measuring live Jupiter impact ladders, executing split-tranche swaps, modeling CLMM bands, and stress-testing wallet exits with CoinGecko data.',
+    'Audit any Solana token contract, measure live Jupiter impact ladders across clip sizes, execute split-tranche mainnet swaps, model CLMM bands, and stress-test wallet exits powered by CoinGecko API.',
+  icons: {
+    icon: '/favicon.svg',
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#08090c' },
-    { media: '(prefers-color-scheme: light)', color: '#f8fafc' },
-  ],
+  themeColor: '#0a0a0b',
 };
 
 export default function RootLayout({
@@ -38,9 +38,10 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${ibmPlexMono.variable} dark h-full`}
+      className={`${geist.variable} ${geistMono.variable} dark h-full`}
+      data-theme="dark"
     >
-      <body className="flex min-h-full flex-col bg-background text-foreground">
+      <body className="flex min-h-full flex-col bg-background text-foreground antialiased">
         <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
       </body>
     </html>

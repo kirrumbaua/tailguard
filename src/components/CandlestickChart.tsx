@@ -67,14 +67,13 @@ export default function CandlestickChart({
     if (unique.length < 2) return;
 
     const { precision, minMove } = inferPrecision(unique);
-    const isDark = theme === 'dark';
 
-    const bg = isDark ? '#0f1115' : '#ffffff';
-    const textColor = isDark ? '#8f98a6' : '#64748b';
-    const gridColor = isDark ? '#181c24' : '#f1f5f9';
-    const borderColor = isDark ? '#20242d' : '#e2e8f0';
-    const upColor = isDark ? '#22c55e' : '#15803d';
-    const downColor = isDark ? '#ef4444' : '#dc2626';
+    const bg = '#121214';
+    const textColor = '#8a8a93';
+    const gridColor = 'rgba(237, 237, 237, 0.045)';
+    const borderColor = 'rgba(237, 237, 237, 0.08)';
+    const upColor = '#4cc38a';
+    const downColor = '#e5484d';
 
     const chart = createChart(el, {
       width: el.clientWidth,
@@ -82,7 +81,7 @@ export default function CandlestickChart({
       layout: {
         background: { type: ColorType.Solid, color: bg },
         textColor,
-        fontFamily: 'var(--font-ibm-plex-mono), monospace',
+        fontFamily: 'var(--font-geist-mono), ui-monospace, monospace',
         fontSize: 11,
         attributionLogo: false,
       },
@@ -92,12 +91,12 @@ export default function CandlestickChart({
       },
       crosshair: {
         vertLine: {
-          color: isDark ? '#57534e' : '#a8a29e',
+          color: 'rgba(237, 237, 237, 0.24)',
           width: 1,
           style: LineStyle.Dashed,
         },
         horzLine: {
-          color: isDark ? '#57534e' : '#a8a29e',
+          color: 'rgba(237, 237, 237, 0.24)',
           width: 1,
           style: LineStyle.Dashed,
         },
@@ -145,12 +144,8 @@ export default function CandlestickChart({
         value: Math.max(0, c.volumeUsd || 0),
         color:
           c.close >= c.open
-            ? isDark
-              ? 'rgba(34, 197, 94, 0.24)'
-              : 'rgba(11, 110, 71, 0.22)'
-            : isDark
-            ? 'rgba(240, 82, 70, 0.24)'
-            : 'rgba(201, 42, 29, 0.22)',
+            ? 'rgba(76, 195, 138, 0.22)'
+            : 'rgba(229, 72, 77, 0.22)',
       }))
     );
 
