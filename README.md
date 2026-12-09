@@ -3,13 +3,14 @@
 Solana basis, liquidity risk, and split-tranche execution terminal.
 
 Live app: https://tailguard-gamma.vercel.app  
+Demo video: https://x.com/0xkakarotsh/status/2130521115504308307  
 Track: Superteam x CoinGecko Long Tail Hackathon (Trading and Financial Markets)
 
-Bipr unifies CoinGecko Pro perpetual derivatives across Hyperliquid, Binance Futures, and Bybit with CoinGecko Onchain Solana pool liquidity, live 4-clip Jupiter Swap v1 routing, concentrated liquidity (CLMM) range backtesting, and mainnet portfolio stress testing. Data provided by [CoinGecko](https://www.coingecko.com/en/api).
+Bipr unifies CoinGecko Pro perpetual derivatives across Hyperliquid, Binance Futures, and Bybit with CoinGecko Onchain Solana pool liquidity, live 4-clip Jupiter Swap v1 routing, concentrated liquidity (CLMM) range backtesting, and mainnet portfolio stress testing. [Data provided by CoinGecko](https://www.coingecko.com/en/api).
 
 ## Built from 1 Dec 2026
 
-All quant modules, API route handlers, cross-venue perp-vs-DEX executable basis (`bps`) calculations, Jupiter split-tranche `v0` execution, CLMM frontier replay, and wallet correlation stress tests were designed and built during the Superteam x CoinGecko Long Tail Hackathon (1 Dec 2026 onwards). Rebranded from `TailGuard` to `Bipr` for basis-point execution precision.
+All quant modules, API route handlers, cross-venue perp-vs-DEX executable basis (`bps`) calculations, Jupiter split-tranche `v0` execution, CLMM frontier replay, and wallet correlation stress tests were designed and built during the Superteam x CoinGecko Long Tail Hackathon (1 Dec 2026 onwards).
 
 ## What It Does
 
@@ -61,4 +62,4 @@ npm.cmd run dev                     # http://localhost:3000
 
 ## Attribution
 
-Data provided by [CoinGecko](https://www.coingecko.com/en/api). Built by `@0xkakarotsh` (`kakarot.sh`).
+[Data provided by CoinGecko](https://www.coingecko.com/en/api). Built by `@0xkakarotsh` (`kakarot.sh`).
