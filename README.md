@@ -3,7 +3,7 @@
 Solana basis, liquidity risk, and split-tranche execution terminal.
 
 Live app: https://tailguard-gamma.vercel.app  
-Demo video: https://x.com/0xkakarotsh/status/2130521115504308307  
+Demo video: https://x.com/0xkakarotsh/status/2130567937748849079  
 Track: Superteam x CoinGecko Long Tail Hackathon (Trading and Financial Markets)
 
 Bipr unifies CoinGecko Pro perpetual derivatives across Hyperliquid, Binance Futures, and Bybit with CoinGecko Onchain Solana pool liquidity, live 4-clip Jupiter Swap v1 routing, concentrated liquidity (CLMM) range backtesting, and mainnet portfolio stress testing. [Data provided by CoinGecko](https://www.coingecko.com/en/api).
