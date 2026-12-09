@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
         amount
       )}&slippageBps=${Math.min(5000, Math.max(10, slippageBps))}`;
       const res = await fetch(url, {
-        headers: { Accept: 'application/json', 'User-Agent': 'TailGuard/1.0' },
+        headers: { Accept: 'application/json', 'User-Agent': 'Bipr/1.0' },
         cache: 'no-store',
       });
       if (!res.ok) {

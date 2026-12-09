@@ -286,7 +286,7 @@ export default function ClmmBacktesterTab({
               }}
               size="sm"
               variant="outline"
-              className="rounded-lg"
+              className="max-w-full flex-wrap rounded-lg"
             >
               {(['5', '10', '15', '25', '40', '60', 'full'] as const).map((k) => (
                 <ToggleGroupItem key={k} value={k} className="h-8 cursor-pointer px-2 font-mono text-xs">
@@ -325,7 +325,7 @@ export default function ClmmBacktesterTab({
               }}
               size="sm"
               variant="outline"
-              className="rounded-lg"
+              className="max-w-full flex-wrap rounded-lg"
             >
               <ToggleGroupItem value="7d_hour" className="h-8 cursor-pointer px-2 text-xs">
                 7D 1H

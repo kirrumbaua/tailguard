@@ -18,9 +18,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'TailGuard | Solana Liquidity and Split-Tranche Execution',
+  title: 'Bipr | Solana Basis, Liquidity and Execution Desk',
   description:
-    'Audit any Solana token contract, measure live Jupiter impact ladders across clip sizes, execute split-tranche mainnet swaps, model CLMM bands, and stress-test wallet exits powered by CoinGecko API.',
+    'Scan Solana perp basis vs DEX slippage in bps, audit any contract address, execute split-tranche Jupiter swaps, solve CLMM bands, and stress-test wallet exits via CoinGecko API.',
   icons: {
     icon: '/favicon.svg',
   },

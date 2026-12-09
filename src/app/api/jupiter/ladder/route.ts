@@ -37,7 +37,7 @@ async function fetchSingleClipQuote(
       Math.round(rawAmount)
     )}&slippageBps=${slippageBps}`;
     const res = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'TailGuard/2.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'Bipr/2.0' },
       cache: 'no-store',
     });
     if (!res.ok) {

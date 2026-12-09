@@ -1,12 +1,12 @@
 import {
   BindingConstraint,
+  BiprBreakdown,
+  BiprGrade,
   OhlcvCandle,
   PoolMetrics,
   PositionSizeInput,
   PositionSizeResult,
   SlippageRung,
-  TailRiskBreakdown,
-  TailRiskGrade,
 } from './types';
 
 function clamp(value: number, min: number, max: number): number {
@@ -92,13 +92,13 @@ export function computeRealizedAtrPct(
 }
 
 /**
- * Transparent 0-100 liquidity & tail-risk score (higher = safer)
+ * Transparent 0-100 liquidity & execution risk score (higher = deeper/safer)
  * tailored for long-tail Solana DEX pools.
  */
-export function computeTailRiskScore(
+export function computeBiprScore(
   pool: PoolMetrics,
   nowMs: number = Date.now()
-): TailRiskBreakdown {
+): BiprBreakdown {
   const flags: string[] = [];
   const reserveUsd = Math.max(0, pool.reserveUsd || 0);
   const fdvUsd = Math.max(0, pool.fdvUsd || 0);
@@ -216,7 +216,7 @@ export function computeTailRiskScore(
     )
   );
 
-  let grade: TailRiskGrade = 'LOW_RISK';
+  let grade: BiprGrade = 'LOW_RISK';
   if (score < 35) grade = 'EXTREME_TAIL';
   else if (score < 55) grade = 'ELEVATED';
   else if (score < 75) grade = 'MODERATE';

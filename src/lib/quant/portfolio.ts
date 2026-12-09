@@ -210,7 +210,16 @@ export function computePortfolioRisk(
   const var95 = computeHistoricalVarAndCvar(portReturns, 0.95);
   const var99 = computeHistoricalVarAndCvar(portReturns, 0.99);
 
-  const correlation = computeCorrelationMatrix(returnsBySymbol);
+  const STABLE_SYMBOLS = new Set(['USDC', 'USDT', 'USDG', 'PYUSD', 'USDS', 'DAI', 'FDUSD', 'USDE']);
+  const correlationReturnsBySymbol: Record<string, number[]> = {};
+  for (const item of holdingItems) {
+    if (STABLE_SYMBOLS.has(item.symbol.toUpperCase())) continue;
+    const series = returnsBySymbol[item.symbol] || [];
+    if (series.length >= 4) {
+      correlationReturnsBySymbol[item.symbol] = series;
+    }
+  }
+  const correlation = computeCorrelationMatrix(correlationReturnsBySymbol);
 
   return {
     totalValueUsd: Math.round(totalValueUsd * 100) / 100,

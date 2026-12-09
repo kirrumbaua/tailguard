@@ -27,7 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { fmtUsd } from '@/lib/format';
+import { fmtBps, fmtUsd } from '@/lib/format';
 import { runStressScenario } from '@/lib/quant/portfolio';
 import { HoldingRiskItem, PortfolioRiskMetrics } from '@/lib/quant/types';
 import { cn } from '@/lib/utils';
@@ -213,7 +213,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                   : 'text-signal-neg'
               )}
             >
-              {imp.toFixed(2)}%
+              {imp < 1 ? fmtBps(imp * 100) : `${imp.toFixed(2)}%`}
             </div>
           );
         },
@@ -295,7 +295,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               }}
               className="h-8 gap-1.5 rounded-lg text-xs font-medium"
             >
-              <Wallet data-icon="inline-start" strokeWidth={1.5} aria-hidden="true" />
+              <Wallet className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
               My wallet
             </Button>
           ) : null}
@@ -311,7 +311,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
           <div className="relative flex-1">
             <Search
               aria-hidden="true"
-              strokeWidth={1.5}
+              strokeWidth={1.75}
               className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
             />
             <Input
@@ -475,11 +475,11 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                                   header.getContext()
                                 )}
                                 {sorted === 'asc' ? (
-                                  <ArrowUp className="size-3" aria-hidden="true" />
+                                  <ArrowUp className="size-3" strokeWidth={1.75} aria-hidden="true" />
                                 ) : sorted === 'desc' ? (
-                                  <ArrowDown className="size-3" aria-hidden="true" />
+                                  <ArrowDown className="size-3" strokeWidth={1.75} aria-hidden="true" />
                                 ) : (
-                                  <ArrowUpDown className="size-3 opacity-50" aria-hidden="true" />
+                                  <ArrowUpDown className="size-3 opacity-50" strokeWidth={1.75} aria-hidden="true" />
                                 )}
                               </button>
                             ) : (
@@ -527,10 +527,10 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
                 <MetricTooltip
                   label="30-day pairwise return correlation"
                   formula="rho(X,Y) = Cov(R_x, R_y) / (sigma_x * sigma_y)"
-                  detail="Computed from CoinGecko 30D daily closes. Cells show -- when an asset lacks sufficient history."
+                  detail="Computed across non-stable holdings with 30D CoinGecko price or pool OHLCV history."
                 />
                 <span className="text-[11px] text-muted-foreground">
-                  &gt;0.75 flags correlated drawdown overlap
+                  Non-stable holdings with 30D history; &gt;0.75 flags overlap
                 </span>
               </div>
 
@@ -661,7 +661,7 @@ export default function WalletRiskTab({ connectedWallet }: WalletRiskTabProps) {
               </div>
 
               {stress ? (
-                <div className="flex flex-col gap-2 rounded-lg border border-border bg-background/70 p-3.5 text-xs">
+                <div className="flex flex-col gap-2 border-t border-border pt-3.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Beta-adjusted market loss</span>
                     <span className="font-mono tabular-nums text-signal-neg">

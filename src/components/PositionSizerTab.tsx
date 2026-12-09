@@ -23,7 +23,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Slider } from '@/components/ui/slider';
 import {
   Table,
@@ -35,7 +34,8 @@ import {
 } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ScoredPool } from '@/lib/coingecko';
-import { fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
+import { fmtBps, fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
+import { computeExecutableBasis } from '@/lib/quant/basis';
 import {
   computeConstantProductImpact,
   computePositionSizing,
@@ -184,7 +184,28 @@ export default function PositionSizerTab({
     };
   }, [pool]);
 
-  const scheduleKey = `${pool?.address ?? ''}:${effectiveInputMint}:${targetOrderUsd}`;
+  const sizing = useMemo(() => {
+    if (!pool) return null;
+    return computePositionSizing({
+      equityUsd,
+      riskPct: riskPct / 100,
+      stopLossPct: stopLossPct / 100,
+      maxImpactPct: maxImpactPct / 100,
+      reserveUsd: pool.reserveUsd,
+      dexFeePct: Number(dexFeePct) / 100,
+      annualizedVolPct: annualizedVolPct / 100,
+      targetAnnualVolPct: 0.45,
+    });
+  }, [pool, equityUsd, riskPct, stopLossPct, maxImpactPct, dexFeePct, annualizedVolPct]);
+
+  const safeClipUsd = Math.max(25, sizing?.recommendedUsd ?? 1_000);
+  const gateTriggered = Boolean(sizing && targetOrderUsd > safeClipUsd * 1.01);
+  const cleanTarget = Math.max(25, targetOrderUsd);
+  const trancheCount = gateTriggered
+    ? Math.min(10, Math.max(2, Math.ceil(cleanTarget / safeClipUsd)))
+    : 1;
+
+  const scheduleKey = `${pool?.address ?? ''}:${effectiveInputMint}:${targetOrderUsd}:${trancheCount}`;
   const trancheResults = useMemo(
     () => trancheResultsByKey[scheduleKey] || {},
     [trancheResultsByKey, scheduleKey]
@@ -244,23 +265,6 @@ export default function PositionSizerTab({
     };
   }, [targetMint, effectivePayLabel, solPriceUsd, maxImpactPct, ladderRequestKey, ladderByKey]);
 
-  const sizing = useMemo(() => {
-    if (!pool) return null;
-    return computePositionSizing({
-      equityUsd,
-      riskPct: riskPct / 100,
-      stopLossPct: stopLossPct / 100,
-      maxImpactPct: maxImpactPct / 100,
-      reserveUsd: pool.reserveUsd,
-      dexFeePct: Number(dexFeePct) / 100,
-      annualizedVolPct: annualizedVolPct / 100,
-      targetAnnualVolPct: 0.45,
-    });
-  }, [pool, equityUsd, riskPct, stopLossPct, maxImpactPct, dexFeePct, annualizedVolPct]);
-
-  const safeClipUsd = Math.max(25, sizing?.recommendedUsd ?? 1_000);
-  const gateTriggered = Boolean(sizing && targetOrderUsd > safeClipUsd * 1.01);
-
   const singleShotImpactPct = pool
     ? computeConstantProductImpact(targetOrderUsd, pool.reserveUsd) * 100
     : 0;
@@ -275,22 +279,34 @@ export default function PositionSizerTab({
     return sorted[0] || null;
   }, [ladderRows, targetOrderUsd]);
 
+  const liveBasisComparison = useMemo(() => {
+    if (!pool?.perpBasis) return null;
+    const liveImpactPct =
+      matchingLadderRow?.priceImpactPct !== null && matchingLadderRow?.priceImpactPct !== undefined
+        ? matchingLadderRow.priceImpactPct
+        : pool.risk.impact5kPct;
+    return computeExecutableBasis({
+      symbol: pool.perpBasis.symbol,
+      dexPriceUsd: pool.priceUsd,
+      dexImpactPct: liveImpactPct,
+      dexFeePct: Number(dexFeePct) || 0.25,
+      venues: pool.perpBasis.venues,
+      maxSanityDivergencePct: 25,
+    });
+  }, [pool, matchingLadderRow, dexFeePct]);
+
   const tranches = useMemo(() => {
-    const cleanTarget = Math.max(25, targetOrderUsd);
-    const count = gateTriggered
-      ? Math.min(10, Math.max(2, Math.ceil(cleanTarget / safeClipUsd)))
-      : 1;
-    const perClip = cleanTarget / count;
-    return Array.from({ length: count }, (_, idx) => {
+    const perClip = cleanTarget / trancheCount;
+    return Array.from({ length: trancheCount }, (_, idx) => {
       const saved = trancheResults[idx];
-      if (saved) return saved;
+      if (saved && Math.abs(saved.clipUsd - perClip) < 0.01) return saved;
       return {
         index: idx,
         clipUsd: perClip,
         status: 'PENDING' as const,
       };
     });
-  }, [targetOrderUsd, safeClipUsd, gateTriggered, trancheResults]);
+  }, [cleanTarget, trancheCount, trancheResults]);
 
   const perTrancheImpactPct =
     pool && tranches.length > 0
@@ -385,9 +401,9 @@ export default function PositionSizerTab({
         error: null,
         notice: `Mainnet RPC verified Tranche ${trancheIdx + 1}/${tranches.length} (${fmtUsd(
           tranche.clipUsd
-        )}) via ${built.routeLabels.slice(0, 2).join(' -> ') || 'Jupiter'} at ${built.priceImpactPct.toFixed(
-          3
-        )}% live impact.`,
+        )}) via ${built.routeLabels.slice(0, 2).join(' -> ') || 'Jupiter'} at ${fmtBps(
+          built.priceImpactPct * 100
+        )} live impact.`,
       });
     } catch (err) {
       setExecFeedback({
@@ -526,7 +542,7 @@ export default function PositionSizerTab({
                 gradeMeta(pool.risk.grade).textClass
               )}
             >
-              TailRisk {pool.risk.score}/100
+              Bipr {pool.risk.score}/100
             </span>
 
             <ToggleGroup
@@ -583,7 +599,7 @@ export default function PositionSizerTab({
               }
               className="h-9 rounded-lg bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
-              <Wallet className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <Wallet className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
               {activeTrancheBusy !== null
                 ? 'Signing on Solana'
                 : `Execute tranche ${(nextPendingTranche?.index ?? 0) + 1} (${fmtUsd(
@@ -597,7 +613,7 @@ export default function PositionSizerTab({
               onClick={onConnectWallet}
               className="h-9 rounded-lg bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
-              <Wallet className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <Wallet className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
               Connect wallet to execute
             </Button>
           )}
@@ -715,7 +731,7 @@ export default function PositionSizerTab({
           </div>
 
           {/* Order Plan + Explicit Jupiter Multi-Pool vs Single-Pool Stress Reconciliation */}
-          <div className="flex flex-col gap-3 rounded-lg border border-border bg-background/60 p-3.5 text-xs">
+          <div className="flex flex-col gap-3 border-t border-border pt-4 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span
                 className={cn(
@@ -729,8 +745,8 @@ export default function PositionSizerTab({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 border-y border-border/80 py-2.5 font-mono text-[11px] tabular-nums">
-              <div className="flex flex-col gap-0.5">
+            <div className="grid grid-cols-2 divide-x divide-border border-y border-border py-2.5 font-mono text-[11px] tabular-nums">
+              <div className="flex flex-col gap-0.5 pr-3">
                 <span className="font-sans text-[11px] text-muted-foreground">
                   Jupiter multi-pool
                 </span>
@@ -747,64 +763,60 @@ export default function PositionSizerTab({
                   )}
                 >
                   {matchingLadderRow && matchingLadderRow.priceImpactPct !== null
-                    ? `${matchingLadderRow.priceImpactPct.toFixed(3)}% live`
+                    ? `${fmtBps(matchingLadderRow.priceImpactPct * 100)} live`
                     : ladderLoading
                     ? 'Quoting'
                     : '--'}
                 </span>
               </div>
-              <div className="flex flex-col gap-0.5 border-l border-border/80 pl-2.5">
+              <div className="flex flex-col gap-0.5 pl-3">
                 <span className="font-sans text-[11px] text-muted-foreground">
                   Single-pool bound
                 </span>
                 <span className="text-xs font-medium text-foreground">
-                  {singleShotImpactPct.toFixed(2)}% stress
+                  {fmtBps(singleShotImpactPct * 100)} stress
                 </span>
               </div>
             </div>
 
             <p className="leading-relaxed text-muted-foreground">
               {gateTriggered
-                ? `${fmtUsd(targetOrderUsd)} exceeds your ${fmtUsd(safeClipUsd)} ${bindingLabel(
+                ? `Exceeds ${fmtUsd(safeClipUsd)} ${bindingLabel(
                     sizing.bindingConstraint
-                  )} limit. Jupiter splits across multiple Solana venues for lower live impact, while the ${singleShotImpactPct.toFixed(
-                    2
-                  )}% stress bound models ${pool.dex} alone (${perTrancheImpactPct.toFixed(
-                    2
-                  )}% per tranche).`
-                : `Your ${fmtUsd(targetOrderUsd)} order fits inside all three limits and routes cleanly in one mainnet clip.`}
+                  )} cap; ${tranches.length} clips hold ${pool.dex} stress to ${fmtBps(
+                    perTrancheImpactPct * 100,
+                    false,
+                    0
+                  )} per clip.`
+                : `Fits all 3 constraints; clears in a single Jupiter v0 swap.`}
             </p>
           </div>
 
-          <Separator />
-
           {/* Compact Collapsible Secondary Risk Parameters */}
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
             aria-expanded={showRiskParams}
             onClick={() => setShowRiskParams((v) => !v)}
-            className="flex h-auto w-full items-center justify-between rounded-lg border border-border bg-background/50 px-3 py-2.5 text-left hover:bg-secondary"
+            className="flex w-full cursor-pointer items-center justify-between border-t border-border pt-3.5 text-left transition-colors hover:text-foreground"
           >
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
-                <SlidersHorizontal className="size-3.5 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+                <SlidersHorizontal className="size-3.5 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
                 Risk parameters
               </span>
               <span className="truncate font-mono text-[11px] tabular-nums text-muted-foreground">
-                {fmtUsd(equityUsd, true)} eq, {riskPct.toFixed(1)}% risk, -{stopLossPct.toFixed(0)}% stop, {maxImpactPct.toFixed(1)}% slip
+                {fmtUsd(equityUsd, true)} eq, {riskPct.toFixed(1)}% risk, -{stopLossPct.toFixed(0)}% stop, {Math.round(maxImpactPct * 100)} bps cap
               </span>
             </div>
             <ChevronDown
               className={cn(
-                'size-4 shrink-0 text-muted-foreground transition-transform',
+                'size-3.5 shrink-0 text-muted-foreground transition-transform',
                 showRiskParams && 'rotate-180'
               )}
-              strokeWidth={1.5}
+              strokeWidth={1.75}
               aria-hidden="true"
             />
-          </Button>
+          </button>
 
           {showRiskParams ? (
             <div className="flex flex-col gap-4 pt-1">
@@ -925,7 +937,7 @@ export default function PositionSizerTab({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="flex flex-col justify-between rounded-lg border border-border bg-background/60 px-3 py-2">
+                <div className="flex flex-col justify-between border-l border-border pl-3 py-1">
                   <span className="text-[11px] text-muted-foreground">7d annualized vol</span>
                   <span className="font-mono text-xs font-medium tabular-nums text-foreground">
                     {ohlcvLoading ? 'Syncing' : `${annualizedVolPct.toFixed(0)}%`}
@@ -938,6 +950,80 @@ export default function PositionSizerTab({
 
         {/* Right Execution Stack: Ladder + Split-Tranche Queue BOTH Above the Fold, Chart Below */}
         <div className="flex flex-col gap-5 lg:col-span-8">
+          {/* Live Perp Basis vs Jupiter Execution Drag (only for perp-matched tokens) */}
+          {liveBasisComparison ? (
+            <div className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5 text-xs">
+                <span className="font-medium text-foreground">
+                  Executable basis check ({liveBasisComparison.symbol} DEX vs {liveBasisComparison.bestVenue} perp)
+                </span>
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {fmtUsd(liveBasisComparison.openInterestUsd, true)} OI across {liveBasisComparison.venuesCount} venues
+                </span>
+              </div>
+              <div className="grid grid-cols-2 divide-x divide-y divide-border sm:grid-cols-4 sm:divide-y-0">
+                <div className="flex flex-col gap-0.5 px-5 py-3 font-mono tabular-nums">
+                  <span className="font-sans text-[11px] text-muted-foreground">Perp vs DEX basis</span>
+                  <span
+                    className={cn(
+                      'text-sm font-medium',
+                      Math.abs(liveBasisComparison.rawBasisBps) >= 35
+                        ? 'text-signal-warn'
+                        : 'text-foreground'
+                    )}
+                  >
+                    {fmtBps(liveBasisComparison.rawBasisBps, true)}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Perp {fmtPrice(liveBasisComparison.perpPriceUsd)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5 px-5 py-3 font-mono tabular-nums">
+                  <span className="font-sans text-[11px] text-muted-foreground">Live DEX drag</span>
+                  <span className="text-sm font-medium text-foreground">
+                    {fmtBps(liveBasisComparison.dexEntryDragBps)}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {matchingLadderRow ? fmtUsd(matchingLadderRow.clipUsd, true) : '$5K'} clip + {dexFeePct}% fee
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5 px-5 py-3 font-mono tabular-nums">
+                  <span className="font-sans text-[11px] text-muted-foreground">Net executable edge</span>
+                  <span
+                    className={cn(
+                      'text-sm font-medium',
+                      liveBasisComparison.netExecutableEdgeBps > 0
+                        ? 'text-signal-pos'
+                        : 'text-signal-neg'
+                    )}
+                  >
+                    {fmtBps(liveBasisComparison.netExecutableEdgeBps, true)}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {liveBasisComparison.netExecutableEdgeBps > 0 ? 'Clears drag' : 'Eaten by slippage'}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5 px-5 py-3 font-mono tabular-nums">
+                  <span className="font-sans text-[11px] text-muted-foreground">Funding carry APR</span>
+                  <span
+                    className={cn(
+                      'text-sm font-medium',
+                      liveBasisComparison.fundingAprPct >= 0 ? 'text-signal-pos' : 'text-signal-neg'
+                    )}
+                  >
+                    {liveBasisComparison.fundingAprPct >= 0 ? '+' : ''}
+                    {liveBasisComparison.fundingAprPct.toFixed(1)}%
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {liveBasisComparison.carryPaybackDays !== null
+                      ? `${liveBasisComparison.carryPaybackDays}d payback`
+                      : 'Flat funding'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {/* Card 1: Live 4-Clip Jupiter Execution Impact Ladder */}
           <div className="overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
@@ -947,7 +1033,7 @@ export default function PositionSizerTab({
               <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
                 {ladderLoading ? (
                   <>
-                    <RefreshCw className="size-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+                    <RefreshCw className="size-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
                     <span>Quoting 4 clips</span>
                   </>
                 ) : (
@@ -1015,7 +1101,7 @@ export default function PositionSizerTab({
                             : 'text-signal-neg'
                         )}
                       >
-                        {imp !== null ? `${imp.toFixed(3)}%` : row.error ? 'No route' : '--'}
+                        {imp !== null ? fmtBps(imp * 100) : row.error ? 'No route' : '--'}
                       </div>
 
                       <span className="truncate font-mono text-[11px] text-muted-foreground">
@@ -1075,6 +1161,7 @@ export default function PositionSizerTab({
                 <TableBody>
                   {tranches.map((tranche) => {
                     const isBusy = activeTrancheBusy === tranche.index;
+                    const isNextTranche = tranche.index === nextPendingTranche?.index;
                     return (
                       <TableRow key={tranche.index} className="border-b border-border/60 last:border-0">
                         <TableCell className="pl-4 pr-2 py-2.5 font-mono text-xs text-foreground">
@@ -1086,11 +1173,11 @@ export default function PositionSizerTab({
                         <TableCell className="px-2 py-2.5 text-right font-mono text-xs tabular-nums">
                           {typeof tranche.priceImpactPct === 'number' ? (
                             <span className="text-signal-pos">
-                              {tranche.priceImpactPct.toFixed(3)}% live
+                              {fmtBps(tranche.priceImpactPct * 100)} live
                             </span>
                           ) : (
                             <span className="text-muted-foreground">
-                              ~{perTrancheImpactPct.toFixed(2)}% pool
+                              ~{fmtBps(perTrancheImpactPct * 100, false, 0)} pool
                             </span>
                           )}
                         </TableCell>
@@ -1127,10 +1214,10 @@ export default function PositionSizerTab({
                               className="inline-flex items-center gap-1 font-mono text-xs text-signal-pos underline underline-offset-4"
                             >
                               {tranche.signature?.slice(0, 8)}
-                              <ExternalLink className="size-3" strokeWidth={1.5} aria-hidden="true" />
+                              <ExternalLink className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
                             </a>
                           ) : (
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -1141,15 +1228,21 @@ export default function PositionSizerTab({
                               >
                                 {isBusy ? '...' : 'Simulate'}
                               </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={isBusy}
-                                className="h-7 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                                onClick={() => handleExecuteTranche(tranche.index)}
-                              >
-                                {walletAddress ? 'Execute' : 'Connect'}
-                              </Button>
+                              {walletAddress && isNextTranche ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={isBusy}
+                                  className="h-7 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                                  onClick={() => handleExecuteTranche(tranche.index)}
+                                >
+                                  Execute
+                                </Button>
+                              ) : walletAddress ? (
+                                <span className="px-2 font-mono text-[11px] text-muted-foreground">
+                                  Queued
+                                </span>
+                              ) : null}
                             </div>
                           )}
                         </TableCell>

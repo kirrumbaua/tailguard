@@ -74,8 +74,7 @@ function DialogContent({
               className="absolute top-2 right-2"
               size="icon-sm"
             >
-              <XIcon
-              />
+              <XIcon className="size-3.5" strokeWidth={1.75} />
               <span className="sr-only">Close</span>
             </Button>
           </DialogPrimitive.Close>

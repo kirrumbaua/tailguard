@@ -1,11 +1,25 @@
 import { getCachedOrFetch } from './cache';
-import { computeTailRiskScore } from './quant/risk';
-import { OhlcvCandle, PoolMetrics, TailRiskBreakdown } from './quant/types';
+import {
+  CANONICAL_SOLANA_PERP_MINTS,
+  CANONICAL_SYMBOL_BY_MINT,
+  computeExecutableBasis,
+  computeFundingAprPct,
+  normalizePerpContractBase,
+} from './quant/basis';
+import { computeBiprScore } from './quant/risk';
+import {
+  BiprBreakdown,
+  OhlcvCandle,
+  PerpBasisSnapshot,
+  PerpVenueQuote,
+  PoolMetrics,
+} from './quant/types';
 
 export type CoinGeckoTier = 'PRO' | 'DEMO' | 'PUBLIC';
 
 export interface ScoredPool extends PoolMetrics {
-  risk: TailRiskBreakdown;
+  risk: BiprBreakdown;
+  perpBasis?: PerpBasisSnapshot | null;
 }
 
 export interface TokenMultiInfo {
@@ -55,7 +69,7 @@ function getCoreBaseAndHeaders(): { baseUrl: string; headers: Record<string, str
   const demoKey = process.env.COINGECKO_DEMO_API_KEY?.trim();
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'User-Agent': 'TailGuard/1.0 (https://github.com/kirrumbaua/tailguard)',
+    'User-Agent': 'Bipr/1.0 (https://github.com/kirrumbaua/tailguard)',
   };
 
   if (proKey) {
@@ -76,7 +90,7 @@ function getOnchainBaseAndHeaders(usePublicFallback = false): {
   const proKey = !usePublicFallback ? process.env.COINGECKO_API_KEY?.trim() : undefined;
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'User-Agent': 'TailGuard/1.0 (https://github.com/kirrumbaua/tailguard)',
+    'User-Agent': 'Bipr/1.0 (https://github.com/kirrumbaua/tailguard)',
   };
 
   if (proKey) {
@@ -198,12 +212,117 @@ function normalizePool(
 
   return {
     ...metrics,
-    risk: computeTailRiskScore(metrics),
+    risk: computeBiprScore(metrics),
   };
 }
 
+interface RawDerivativeTicker {
+  base?: string;
+  target?: string;
+  contract_type?: string;
+  funding_rate?: string | number;
+  open_interest_usd?: string | number;
+  converted_last?: { usd?: string | number };
+  converted_volume?: { usd?: string | number };
+}
+
+const PERP_VENUES: ReadonlyArray<{
+  id: 'hyperliquid' | 'binance_futures' | 'bybit';
+  venue: PerpVenueQuote['venue'];
+}> = [
+  { id: 'hyperliquid', venue: 'Hyperliquid' },
+  { id: 'binance_futures', venue: 'Binance' },
+  { id: 'bybit', venue: 'Bybit' },
+];
+
+/**
+ * Fetches live perpetual tickers from Hyperliquid, Binance Futures, and Bybit via CoinGecko Derivatives API.
+ * Indexed by normalized base asset symbol (e.g. 1000BONK -> BONK at unit USD price).
+ */
+export async function getPerpVenuesIndex(): Promise<Map<string, PerpVenueQuote[]>> {
+  const { data } = await getCachedOrFetch(
+    'cg:perp_venues_index_v1',
+    90_000,
+    async () => {
+      const { baseUrl, headers } = getCoreBaseAndHeaders();
+      const mapObj: Record<string, PerpVenueQuote[]> = {};
+
+      await Promise.all(
+        PERP_VENUES.map(async ({ id, venue }) => {
+          try {
+            const payload = await fetchJson<{ tickers?: RawDerivativeTicker[] }>(
+              `${baseUrl}/derivatives/exchanges/${id}?include_tickers=unexpired`,
+              headers
+            );
+            for (const t of payload.tickers || []) {
+              if (t.contract_type !== 'perpetual') continue;
+              const target = (t.target || '').toUpperCase();
+              if (target !== 'USD' && target !== 'USDC' && target !== 'USDT') continue;
+
+              const rawBase = String(t.base || '').trim();
+              if (!rawBase) continue;
+              const { symbol, scale } = normalizePerpContractBase(rawBase);
+              const px = toNum(t.converted_last?.usd, 0);
+              const unitPriceUsd = scale > 1 ? px / scale : px;
+              const openInterestUsd = toNum(t.open_interest_usd, 0);
+              if (unitPriceUsd <= 0 || openInterestUsd <= 0) continue;
+
+              const fundingRatePct = toNum(t.funding_rate, 0);
+              const fundingAprPct = computeFundingAprPct(fundingRatePct, venue);
+              const volume24hUsd = toNum(t.converted_volume?.usd, 0);
+
+              if (!mapObj[symbol]) mapObj[symbol] = [];
+              mapObj[symbol].push({
+                venue,
+                contractSymbol: `${rawBase}/${target}`,
+                unitPriceUsd,
+                fundingRatePct,
+                fundingAprPct,
+                openInterestUsd,
+                volume24hUsd,
+              });
+            }
+          } catch {
+            // Retain surviving venues if one exchange endpoint fails or throttles
+          }
+        })
+      );
+
+      return mapObj;
+    }
+  );
+
+  return new Map(Object.entries(data));
+}
+
+function attachPerpBasis(
+  pools: ScoredPool[],
+  perpIndex: Map<string, PerpVenueQuote[]>
+): ScoredPool[] {
+  return pools.map((pool) => {
+    const canonicalSym = CANONICAL_SYMBOL_BY_MINT.get(pool.baseMint);
+    const lookupSym = canonicalSym || pool.baseSymbol.trim().toUpperCase();
+    const venues = perpIndex.get(lookupSym);
+    if (!venues || venues.length === 0) {
+      return { ...pool, perpBasis: null };
+    }
+
+    // For non-canonical SPL mints, require strict price sanity and avoid duplicate wrapped assets
+    const perpBasis = computeExecutableBasis({
+      symbol: lookupSym,
+      dexPriceUsd: pool.priceUsd,
+      dexImpactPct: pool.risk.impact5kPct,
+      dexFeePct: 0.25,
+      venues,
+      maxSanityDivergencePct: canonicalSym ? 25 : 8,
+    });
+
+    return { ...pool, perpBasis };
+  });
+}
+
 export async function getSolanaPools(
-  mode: 'trending' | 'top' | 'new' | 'xstocks' = 'trending',
+  mode: 'trending' | 'top' | 'new' | 'xstocks' | 'basis' = 'trending',
   query?: string
 ): Promise<{ pools: ScoredPool[]; cached: boolean; stale: boolean }> {
   const cleanQ = (query || '').trim();
@@ -213,6 +332,50 @@ export async function getSolanaPools(
     key,
     mode === 'xstocks' ? 120_000 : 60_000,
     async () => {
+      const perpPromise = getPerpVenuesIndex().catch(
+        () => new Map<string, PerpVenueQuote[]>()
+      );
+
+      if (mode === 'basis' && !cleanQ) {
+        const mints = CANONICAL_SOLANA_PERP_MINTS.map((m) => m.mint);
+        const [tokenInfoMap, perpIndex] = await Promise.all([
+          getSolanaTokensMulti(mints),
+          perpPromise,
+        ]);
+
+        const topPoolAddrs = Array.from(
+          new Set(
+            mints
+              .map((m) => tokenInfoMap.get(m)?.topPoolAddress)
+              .filter((addr): addr is string => Boolean(addr))
+          )
+        );
+
+        const basisPools: ScoredPool[] = [];
+        for (let i = 0; i < topPoolAddrs.length; i += 30) {
+          const chunk = topPoolAddrs.slice(i, i + 30);
+          const payload = await fetchOnchainJson<{
+            data?: RawPoolItem[];
+            included?: RawIncludedItem[];
+          }>(
+            `/networks/solana/pools/multi/${chunk.join(',')}?include=base_token,quote_token,dex`
+          );
+          const { tokens, dexes } = parseIncludedMap(payload.included || []);
+          for (const raw of payload.data || []) {
+            basisPools.push(normalizePool(raw, tokens, dexes));
+          }
+        }
+
+        const withBasis = attachPerpBasis(basisPools, perpIndex).filter(
+          (p) => Boolean(p.perpBasis)
+        );
+        return withBasis.sort(
+          (a, b) =>
+            Math.abs(b.perpBasis?.rawBasisBps ?? 0) -
+            Math.abs(a.perpBasis?.rawBasisBps ?? 0)
+        );
+      }
+
       if (mode === 'xstocks' && !cleanQ) {
         const tickers = ['NVDAx', 'TSLAx', 'AAPLx', 'SPYx', 'COINx', 'QQQx'];
         const byAddr = new Map<string, ScoredPool>();
@@ -240,7 +403,11 @@ export async function getSolanaPools(
             // continue across remaining xStock symbols
           }
         }
-        return Array.from(byAddr.values()).sort((a, b) => b.volumeH24Usd - a.volumeH24Usd);
+        const perpIndex = await perpPromise;
+        return attachPerpBasis(
+          Array.from(byAddr.values()).sort((a, b) => b.volumeH24Usd - a.volumeH24Usd),
+          perpIndex
+        );
       }
 
       const isSolanaAddress = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(cleanQ);
@@ -256,7 +423,11 @@ export async function getSolanaPools(
           );
           if ((tokenPools.data || []).length > 0) {
             const { tokens, dexes } = parseIncludedMap(tokenPools.included || []);
-            return (tokenPools.data || []).map((item) => normalizePool(item, tokens, dexes));
+            const perpIndex = await perpPromise;
+            return attachPerpBasis(
+              (tokenPools.data || []).map((item) => normalizePool(item, tokens, dexes)),
+              perpIndex
+            );
           }
         } catch {
           // fall through to pool lookup / search if address is a pool address
@@ -272,7 +443,11 @@ export async function getSolanaPools(
           );
           if (singlePool.data) {
             const { tokens, dexes } = parseIncludedMap(singlePool.included || []);
-            return [normalizePool(singlePool.data, tokens, dexes)];
+            const perpIndex = await perpPromise;
+            return attachPerpBasis(
+              [normalizePool(singlePool.data, tokens, dexes)],
+              perpIndex
+            );
           }
         } catch {
           // fall through to search endpoint
@@ -287,13 +462,19 @@ export async function getSolanaPools(
         ? `/networks/solana/new_pools?include=base_token,quote_token,dex&page=1`
         : `/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1`;
 
-      const payload = await fetchOnchainJson<{
-        data?: RawPoolItem[];
-        included?: RawIncludedItem[];
-      }>(path);
+      const [payload, perpIndex] = await Promise.all([
+        fetchOnchainJson<{
+          data?: RawPoolItem[];
+          included?: RawIncludedItem[];
+        }>(path),
+        perpPromise,
+      ]);
 
       const { tokens, dexes } = parseIncludedMap(payload.included || []);
-      return (payload.data || []).map((item) => normalizePool(item, tokens, dexes));
+      return attachPerpBasis(
+        (payload.data || []).map((item) => normalizePool(item, tokens, dexes)),
+        perpIndex
+      );
     }
   );
 

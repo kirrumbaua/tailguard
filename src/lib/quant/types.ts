@@ -1,4 +1,33 @@
-export type TailRiskGrade = 'LOW_RISK' | 'MODERATE' | 'ELEVATED' | 'EXTREME_TAIL';
+export type BiprGrade = 'LOW_RISK' | 'MODERATE' | 'ELEVATED' | 'EXTREME_TAIL';
+
+export type BasisDirection = 'LONG_SPOT_SHORT_PERP' | 'SHORT_SPOT_LONG_PERP' | 'NEUTRAL';
+
+export interface PerpVenueQuote {
+  venue: 'Hyperliquid' | 'Binance' | 'Bybit';
+  contractSymbol: string;
+  unitPriceUsd: number;
+  fundingRatePct: number;
+  fundingAprPct: number;
+  openInterestUsd: number;
+  volume24hUsd: number;
+}
+
+export interface PerpBasisSnapshot {
+  symbol: string;
+  bestVenue: 'Hyperliquid' | 'Binance' | 'Bybit';
+  perpPriceUsd: number;
+  dexPriceUsd: number;
+  rawBasisBps: number;
+  dexEntryDragBps: number;
+  netExecutableEdgeBps: number;
+  fundingRatePct: number;
+  fundingAprPct: number;
+  carryPaybackDays: number | null;
+  openInterestUsd: number;
+  venuesCount: number;
+  direction: BasisDirection;
+  venues: PerpVenueQuote[];
+}
 
 export interface PoolMetrics {
   address: string;
@@ -24,7 +53,7 @@ export interface PoolMetrics {
   poolCreatedAt: string;
 }
 
-export interface TailRiskSubScores {
+export interface BiprSubScores {
   reserveDepth: number; // 0..25
   slippageImpact: number; // 0..25
   orderflowBalance: number; // 0..20
@@ -32,10 +61,10 @@ export interface TailRiskSubScores {
   volatilityStability: number; // 0..15
 }
 
-export interface TailRiskBreakdown {
+export interface BiprBreakdown {
   score: number; // 0..100 (higher = safer)
-  grade: TailRiskGrade;
-  subScores: TailRiskSubScores;
+  grade: BiprGrade;
+  subScores: BiprSubScores;
   impact5kPct: number;
   volToTvlRatio: number;
   fdvToTvlRatio: number;

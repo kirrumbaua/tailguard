@@ -1,4 +1,4 @@
-import { TailRiskGrade } from './quant/types';
+import { BiprGrade } from './quant/types';
 
 export function fmtUsd(n: number, compact = false): string {
   if (!Number.isFinite(n)) return '$0.00';
@@ -33,7 +33,14 @@ export function fmtPct(n: number, showPlus = false): string {
   return `${sign}${n.toFixed(2)}%`;
 }
 
-export function gradeMeta(grade: TailRiskGrade): {
+export function fmtBps(bps: number, showPlus = false, decimals = 1): string {
+  if (!Number.isFinite(bps)) return '0 bps';
+  const sign = showPlus && bps > 0 ? '+' : '';
+  const val = Math.abs(bps) >= 100 && decimals > 0 ? Math.round(bps) : Number(bps.toFixed(decimals));
+  return `${sign}${val.toLocaleString('en-US')} bps`;
+}
+
+export function gradeMeta(grade: BiprGrade): {
   label: string;
   shortLabel: string;
   textClass: string;

@@ -9,6 +9,7 @@ export async function GET(req: NextRequest) {
       rawMode === 'top' ||
       rawMode === 'new' ||
       rawMode === 'xstocks' ||
+      rawMode === 'basis' ||
       rawMode === 'trending'
         ? rawMode
         : 'trending';

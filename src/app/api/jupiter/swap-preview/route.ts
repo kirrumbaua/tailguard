@@ -26,7 +26,7 @@ interface JupiterSwapPayload {
 /**
  * Builds & dry-run simulates a real Solana Mainnet Jupiter VersionedTransaction
  * so traders can inspect exact VM compute units, priority fees, and route legs
- * behind TailGuard's pre-trade risk gate before signing with a connected wallet.
+ * behind Bipr's pre-trade risk gate before signing with a connected wallet.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
     )}&slippageBps=${slippageBps}`;
 
     const qRes = await fetch(quoteUrl, {
-      headers: { Accept: 'application/json', 'User-Agent': 'TailGuard/3.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'Bipr/3.0' },
       cache: 'no-store',
     });
     if (!qRes.ok) {
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        'User-Agent': 'TailGuard/3.0',
+        'User-Agent': 'Bipr/3.0',
       },
       body: JSON.stringify({
         quoteResponse: quote,

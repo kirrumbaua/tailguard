@@ -35,12 +35,12 @@ import {
 } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ScoredPool } from '@/lib/coingecko';
-import { fmtPct, fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
+import { fmtBps, fmtPct, fmtPrice, fmtUsd, gradeMeta } from '@/lib/format';
 import { computeConstantProductImpact } from '@/lib/quant/risk';
 import { OhlcvCandle } from '@/lib/quant/types';
 import { cn } from '@/lib/utils';
 
-export type PoolFeedMode = 'trending' | 'top' | 'new' | 'xstocks';
+export type PoolFeedMode = 'trending' | 'top' | 'new' | 'xstocks' | 'basis';
 type RiskFilter = 'all' | 'extreme' | 'elevated' | 'healthy';
 
 interface ScannerTabProps {
@@ -64,6 +64,7 @@ const MODE_OPTIONS: Array<{ value: PoolFeedMode; label: string }> = [
   { value: 'top', label: 'Top 24h volume' },
   { value: 'new', label: 'New launches' },
   { value: 'xstocks', label: 'xStocks' },
+  { value: 'basis', label: 'Perp basis' },
 ];
 
 const RISK_OPTIONS: Array<{ value: RiskFilter; label: string }> = [
@@ -151,7 +152,15 @@ export default function ScannerTab({
 
   const summary = useMemo(() => {
     if (pools.length === 0) {
-      return { avgScore: 0, shallowCount: 0, medianImpact5k: 0, totalVol24: 0 };
+      return {
+        avgScore: 0,
+        shallowCount: 0,
+        medianImpact5k: 0,
+        totalVol24: 0,
+        widestBasisBps: 0,
+        topCarryAprPct: 0,
+        topCarryVenue: '',
+      };
     }
     const avgScore = Math.round(
       pools.reduce((acc, p) => acc + p.risk.score, 0) / pools.length
@@ -160,7 +169,29 @@ export default function ScannerTab({
     const impacts = [...pools.map((p) => p.risk.impact5kPct)].sort((a, b) => a - b);
     const medianImpact5k = impacts[Math.floor(impacts.length / 2)] || 0;
     const totalVol24 = pools.reduce((acc, p) => acc + p.volumeH24Usd, 0);
-    return { avgScore, shallowCount, medianImpact5k, totalVol24 };
+    let widestBasisBps = 0;
+    let topCarryAprPct = 0;
+    let topCarryVenue = '';
+    for (const p of pools) {
+      if (p.perpBasis) {
+        if (Math.abs(p.perpBasis.rawBasisBps) > Math.abs(widestBasisBps)) {
+          widestBasisBps = p.perpBasis.rawBasisBps;
+        }
+        if (Math.abs(p.perpBasis.fundingAprPct) > Math.abs(topCarryAprPct)) {
+          topCarryAprPct = p.perpBasis.fundingAprPct;
+          topCarryVenue = p.perpBasis.bestVenue;
+        }
+      }
+    }
+    return {
+      avgScore,
+      shallowCount,
+      medianImpact5k,
+      totalVol24,
+      widestBasisBps,
+      topCarryAprPct,
+      topCarryVenue,
+    };
   }, [pools]);
 
   const columns = useMemo<ColumnDef<ScoredPool>[]>(
@@ -230,10 +261,35 @@ export default function ScannerTab({
         ),
       },
       {
-        accessorKey: 'volumeH24Usd',
-        header: '24h vol',
+        id: 'volOrBasis',
+        accessorFn: (row) =>
+          mode === 'basis' ? Math.abs(row.perpBasis?.rawBasisBps ?? 0) : row.volumeH24Usd,
+        header: mode === 'basis' ? 'Perp basis' : '24h vol',
         cell: ({ row }) => {
           const p = row.original;
+          if (mode === 'basis' && p.perpBasis) {
+            const b = p.perpBasis;
+            return (
+              <div className="text-right font-mono tabular-nums">
+                <div
+                  className={cn(
+                    'text-xs font-medium',
+                    Math.abs(b.rawBasisBps) >= 40
+                      ? 'text-signal-warn'
+                      : b.rawBasisBps >= 0
+                      ? 'text-signal-pos'
+                      : 'text-signal-neg'
+                  )}
+                >
+                  {fmtBps(b.rawBasisBps, true)}
+                </div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  {b.fundingAprPct >= 0 ? '+' : ''}
+                  {b.fundingAprPct.toFixed(1)}% {b.bestVenue}
+                </div>
+              </div>
+            );
+          }
           return (
             <div className="text-right font-mono tabular-nums">
               <div className="text-xs text-foreground">{fmtUsd(p.volumeH24Usd, true)}</div>
@@ -250,6 +306,7 @@ export default function ScannerTab({
         header: '$5K impact',
         cell: ({ row }) => {
           const imp = row.original.risk.impact5kPct;
+          const bps = imp * 100;
           return (
             <div
               className={cn(
@@ -261,7 +318,7 @@ export default function ScannerTab({
                   : 'text-signal-neg'
               )}
             >
-              {imp.toFixed(2)}%
+              {fmtBps(bps, false, bps < 100 ? 1 : 0)}
             </div>
           );
         },
@@ -305,7 +362,7 @@ export default function ScannerTab({
         },
       },
     ],
-    [onGoToSizer]
+    [onGoToSizer, mode]
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -341,8 +398,8 @@ export default function ScannerTab({
           <div className="relative flex-1">
             <Search
               aria-hidden="true"
-              strokeWidth={1.5}
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              strokeWidth={1.75}
+              className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               aria-label="Paste any Solana token contract address, pool, or ticker"
@@ -384,7 +441,11 @@ export default function ScannerTab({
         <div className="grid grid-cols-2 gap-y-4 border-y border-border py-4 sm:grid-cols-4 sm:divide-x sm:divide-border">
           <div className="flex flex-col gap-1 sm:pr-6">
             <span className="text-xs text-muted-foreground">
-              {mode === 'xstocks' ? 'Tokenized stocks' : 'Audited pools'}
+              {mode === 'xstocks'
+                ? 'Tokenized stocks'
+                : mode === 'basis'
+                ? 'Perp-matched pools'
+                : 'Audited pools'}
             </span>
             <div className="flex items-baseline gap-2 tabular-nums">
               <span className="text-2xl font-medium tracking-[-0.025em] text-foreground">
@@ -398,7 +459,7 @@ export default function ScannerTab({
 
           <div className="flex flex-col gap-1 sm:px-6">
             <MetricTooltip
-              label="Mean TailRisk score"
+              label="Mean Bipr score"
               formula="Score = Depth(25) + Slip(25) + Flow(20) + Age/FDV(15) + Vol(15)"
               detail="Higher score reflects deeper pool reserves and balanced flow; lower flags thin exit traps."
             />
@@ -410,54 +471,98 @@ export default function ScannerTab({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1 sm:px-6">
-            <span className="text-xs text-muted-foreground">Thin pools below $50K</span>
-            <div className="flex items-baseline gap-2 tabular-nums">
-              <span
-                className={cn(
-                  'text-2xl font-medium tracking-[-0.025em]',
-                  summary.shallowCount > 0 ? 'text-signal-neg' : 'text-foreground'
-                )}
-              >
-                <NumberFlow value={summary.shallowCount} />
-              </span>
-              <span className="text-xs text-muted-foreground">require split clips</span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1 sm:pl-6">
-            <MetricTooltip
-              label="Median $5K slippage bound"
-              formula="Impact = S / (TVL/2 + S)"
-              detail="Single-pool worst-case impact when concentrated liquidity ticks thin out."
-            />
-            <div className="flex items-baseline gap-2 tabular-nums">
-              <span className="text-2xl font-medium tracking-[-0.025em] text-signal-warn">
-                <NumberFlow
-                  value={summary.medianImpact5k}
-                  suffix="%"
-                  format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+          {mode === 'basis' ? (
+            <>
+              <div className="flex flex-col gap-1 sm:px-6">
+                <MetricTooltip
+                  label="Widest basis spread"
+                  formula="Basis = ((Perp Mark - DEX Spot) / DEX Spot) x 10,000 bps"
+                  detail="Peak price divergence between Hyperliquid/Binance/Bybit perpetuals and Solana DEX spot."
                 />
-              </span>
-              <span className="text-xs text-muted-foreground">single-pool worst case</span>
-            </div>
-          </div>
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <span className="text-2xl font-medium tracking-[-0.025em] text-signal-warn">
+                    {fmtBps(summary.widestBasisBps, true)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1 sm:pl-6">
+                <MetricTooltip
+                  label="Peak funding carry"
+                  formula="Carry APR = Funding Rate x Periods/Day x 365"
+                  detail="Annualized perpetual funding rate on the highest-carry Solana market. Positive = longs pay shorts (short-perp carry); negative = shorts pay longs."
+                />
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <span
+                    className={cn(
+                      'text-2xl font-medium tracking-[-0.025em]',
+                      summary.topCarryAprPct >= 0 ? 'text-signal-pos' : 'text-signal-neg'
+                    )}
+                  >
+                    {summary.topCarryAprPct >= 0 ? '+' : ''}
+                    {summary.topCarryAprPct.toFixed(1)}%
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {summary.topCarryAprPct < 0 ? 'Shorts pay' : 'Longs pay'}
+                    {summary.topCarryVenue ? ` · ${summary.topCarryVenue}` : ''}
+                  </span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-col gap-1 sm:px-6">
+                <span className="text-xs text-muted-foreground">Thin pools below $50K</span>
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <span
+                    className={cn(
+                      'text-2xl font-medium tracking-[-0.025em]',
+                      summary.shallowCount > 0 ? 'text-signal-neg' : 'text-foreground'
+                    )}
+                  >
+                    <NumberFlow value={summary.shallowCount} />
+                  </span>
+                  <span className="text-xs text-muted-foreground">require split clips</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1 sm:pl-6">
+                <MetricTooltip
+                  label="Median $5K slippage bound"
+                  formula="Impact = S / (TVL/2 + S) in bps"
+                  detail="Single-pool worst-case slippage when concentrated liquidity ticks thin out."
+                />
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <span className="text-2xl font-medium tracking-[-0.025em] text-signal-warn">
+                    {fmtBps(summary.medianImpact5k * 100, false, 0)}
+                  </span>
+                  <span className="text-xs text-muted-foreground">single-pool worst case</span>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </NumberFlowGroup>
 
       {/* Quiet Official shadcn ToggleGroup Filter Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <ToggleGroup
             type="single"
             value={searchQuery ? '' : mode}
             onValueChange={(val) => {
-              if (val === 'trending' || val === 'top' || val === 'new' || val === 'xstocks') {
+              if (
+                val === 'trending' ||
+                val === 'top' ||
+                val === 'new' ||
+                val === 'xstocks' ||
+                val === 'basis'
+              ) {
                 onChangeMode(val);
               }
             }}
             spacing={0}
-            className="rounded-lg border border-border bg-card p-1"
+            className="max-w-full flex-nowrap overflow-x-auto rounded-lg border border-border bg-card p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             aria-label="Solana pool feed mode"
           >
             {MODE_OPTIONS.map((opt) => (
@@ -465,7 +570,7 @@ export default function ScannerTab({
                 key={opt.value}
                 value={opt.value}
                 size="sm"
-                className="h-7 cursor-pointer rounded-md px-3 text-xs font-normal text-muted-foreground data-[state=on]:bg-secondary data-[state=on]:font-medium data-[state=on]:text-foreground"
+                className="h-7 shrink-0 cursor-pointer whitespace-nowrap rounded-md px-3 text-xs font-normal text-muted-foreground data-[state=on]:bg-secondary data-[state=on]:font-medium data-[state=on]:text-foreground"
               >
                 {opt.label}
               </ToggleGroupItem>
@@ -481,8 +586,8 @@ export default function ScannerTab({
               }
             }}
             spacing={0}
-            className="rounded-lg border border-border bg-card p-1"
-            aria-label="Filter pools by TailRisk score"
+            className="max-w-full flex-wrap rounded-lg border border-border bg-card p-1"
+            aria-label="Filter pools by Bipr score"
           >
             {RISK_OPTIONS.map((opt) => (
               <ToggleGroupItem
@@ -507,7 +612,7 @@ export default function ScannerTab({
         >
           <RefreshCw
             aria-hidden="true"
-            strokeWidth={1.5}
+            strokeWidth={1.75}
             className={cn('size-3.5', loading && 'animate-spin')}
           />
           <span>Refresh feed</span>
@@ -555,11 +660,11 @@ export default function ScannerTab({
                                 header.getContext()
                               )}
                               {sorted === 'asc' ? (
-                                <ArrowUp className="size-3" strokeWidth={1.5} aria-hidden="true" />
+                                <ArrowUp className="size-3" strokeWidth={1.75} aria-hidden="true" />
                               ) : sorted === 'desc' ? (
-                                <ArrowDown className="size-3" strokeWidth={1.5} aria-hidden="true" />
+                                <ArrowDown className="size-3" strokeWidth={1.75} aria-hidden="true" />
                               ) : (
-                                <ArrowUpDown className="size-3 opacity-40" strokeWidth={1.5} aria-hidden="true" />
+                                <ArrowUpDown className="size-3 opacity-40" strokeWidth={1.75} aria-hidden="true" />
                               )}
                             </button>
                           ) : (
@@ -683,7 +788,7 @@ export default function ScannerTab({
                     rel="noreferrer"
                     aria-label={`Inspect ${selectedPool.name} on GeckoTerminal`}
                   >
-                    <ExternalLink className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                    <ExternalLink className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
                   </a>
                 </Button>
               </div>
@@ -706,7 +811,7 @@ export default function ScannerTab({
                 {/* Score Decomposition */}
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-medium text-foreground">TailRisk breakdown</h3>
+                    <h3 className="text-xs font-medium text-foreground">Bipr breakdown</h3>
                     <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                       {selectedPool.buysH24.toLocaleString()} buys /{' '}
                       {selectedPool.sellsH24.toLocaleString()} sells
@@ -792,19 +897,74 @@ export default function ScannerTab({
                   )}
                 </div>
 
+                {/* Cross-Venue Perp Basis (CoinGecko Derivatives vs DEX Spot) */}
+                {selectedPool.perpBasis ? (
+                  <div className="flex flex-col gap-2.5 border-t border-border pt-4">
+                    <div className="flex items-center justify-between text-xs">
+                      <h3 className="font-medium text-foreground">Perp basis and carry</h3>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {selectedPool.perpBasis.bestVenue} ({fmtUsd(selectedPool.perpBasis.openInterestUsd, true)} OI)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 divide-x divide-border border-y border-border py-2 font-mono text-xs tabular-nums">
+                      <div className="flex flex-col gap-0.5 pr-3">
+                        <span className="font-sans text-[11px] text-muted-foreground">Raw basis</span>
+                        <span
+                          className={cn(
+                            'font-medium',
+                            Math.abs(selectedPool.perpBasis.rawBasisBps) >= 40
+                              ? 'text-signal-warn'
+                              : 'text-foreground'
+                          )}
+                        >
+                          {fmtBps(selectedPool.perpBasis.rawBasisBps, true)}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-0.5 px-3">
+                        <span className="font-sans text-[11px] text-muted-foreground">Net $5K edge</span>
+                        <span
+                          className={cn(
+                            'font-medium',
+                            selectedPool.perpBasis.netExecutableEdgeBps > 0
+                              ? 'text-signal-pos'
+                              : 'text-muted-foreground'
+                          )}
+                        >
+                          {fmtBps(selectedPool.perpBasis.netExecutableEdgeBps, true)}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-0.5 pl-3">
+                        <span className="font-sans text-[11px] text-muted-foreground">Funding APR</span>
+                        <span
+                          className={cn(
+                            'font-medium',
+                            selectedPool.perpBasis.fundingAprPct >= 0
+                              ? 'text-signal-pos'
+                              : 'text-signal-neg'
+                          )}
+                        >
+                          {selectedPool.perpBasis.fundingAprPct >= 0 ? '+' : ''}
+                          {selectedPool.perpBasis.fundingAprPct.toFixed(1)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
                 {/* Single-Pool Tail Stress Preview */}
                 <div className="flex flex-col gap-2 border-t border-border pt-4">
                   <MetricTooltip
-                    label="Single-pool worst-case impact"
-                    formula="Impact = S / (TVL/2 + S)"
+                    label="Single-pool worst-case slippage"
+                    formula="Impact = S / (TVL/2 + S) in bps"
                     detail="Conservative single-pool bound. Open Execution desk for live 4-clip Jupiter aggregated routing."
                   />
-                  <div className="grid grid-cols-4 divide-x divide-border rounded-lg border border-border bg-background/60">
+                  <div className="grid grid-cols-4 divide-x divide-border border-y border-border">
                     {[1_000, 5_000, 25_000, 100_000].map((size) => {
                       const imp =
                         computeConstantProductImpact(size, selectedPool.reserveUsd) * 100;
+                      const bps = imp * 100;
                       return (
-                        <div key={size} className="flex flex-col items-center py-2.5">
+                        <div key={size} className="flex flex-col items-center py-2">
                           <span className="font-mono text-[11px] text-muted-foreground">
                             ${size / 1000}K
                           </span>
@@ -818,7 +978,7 @@ export default function ScannerTab({
                                 : 'text-signal-neg'
                             )}
                           >
-                            {imp.toFixed(2)}%
+                            {fmtBps(bps, false, bps < 100 ? 1 : 0)}
                           </span>
                         </div>
                       );

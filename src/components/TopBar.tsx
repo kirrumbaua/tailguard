@@ -1,7 +1,7 @@
 'use client';
 
 import { Search, Wallet } from 'lucide-react';
-import { TailGuardLockup } from '@/components/TailGuardMark';
+import { BiprLockup } from '@/components/BiprMark';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -48,7 +48,7 @@ export default function TopBar({
             onClick={onSelectHome}
             className="shrink-0 cursor-pointer outline-none"
           >
-            <TailGuardLockup markSize={20} />
+            <BiprLockup markSize={20} />
           </button>
 
           <TabsList
@@ -96,7 +96,7 @@ export default function TopBar({
             aria-label="Jump to pool or contract address"
             className="hidden h-8 gap-2 rounded-lg px-2.5 text-xs font-normal text-muted-foreground hover:bg-secondary hover:text-foreground sm:inline-flex"
           >
-            <Search className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+            <Search className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
             <span>Search</span>
             <kbd className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
               ⌘K
@@ -124,7 +124,7 @@ export default function TopBar({
               onClick={onConnectWallet}
               className="h-8 gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
-              <Wallet className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <Wallet className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span>{connecting ? 'Connecting' : 'Connect wallet'}</span>
             </Button>
           )}

@@ -6,20 +6,20 @@ export default function Footer() {
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <span translate="no" className="font-medium text-foreground">
-            TailGuard
+            Bipr
           </span>
           <span aria-hidden="true" className="text-border">
             /
           </span>
           <span>
-            Market and Solana DEX data powered by{' '}
+            Data provided by{' '}
             <a
               href="https://www.coingecko.com/en/api"
               target="_blank"
               rel="noreferrer"
               className="text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground"
             >
-              CoinGecko API
+              CoinGecko
             </a>
           </span>
         </div>
